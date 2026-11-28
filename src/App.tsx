@@ -30,12 +30,29 @@ export function App() {
   agentChatsRef.current = agentChats;
   activeAgentChatIdRef.current = activeAgentChatId;
   const [modal, setModal] = useState<'help' | 'info' | 'settings' | null>(null);
-  const [settings, setSettings] = useState<AppSettings>({
+  const SETTINGS_KEY = 'syntheor-settings';
+const [settings, setSettings] = useState<AppSettings>(() => {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return JSON.parse(raw) as AppSettings;
+  } catch {
+    // ignore storage errors
+  }
+  return {
     autoApproveLowRisk: false,
     githubToken: '',
     llmApiKey: '',
     userName: 'Developer',
-  });
+  };
+});
+
+useEffect(() => {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage errors
+  }
+}, [settings]);
 
   const currentPage = pageHistory[pageHistory.length - 1];
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? null;
@@ -56,6 +73,27 @@ export function App() {
         if (Array.isArray(list)) setSessions(list);
       })
       .catch(() => { });
+  }, []);
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#github_token=')) {
+      const token = decodeURIComponent(hash.replace('#github_token=', ''));
+      setSettings((prev) => ({ ...prev, githubToken: token }));
+      window.history.replaceState(null, '', window.location.pathname);
+
+      fetch('/api/github/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.ok && data.login) {
+            setSettings((prev) => ({ ...prev, userName: data.login }));
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const navigateTo = (page: PageView) => {
