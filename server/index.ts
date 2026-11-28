@@ -488,6 +488,9 @@ app.get('/api/auth/github/callback', async (req, res) => {
     return res.redirect('/#github_error=oauth_failed');
   }
 });
+app.get('/api/db-check', async (_req, res) => {
+  res.json(await testDb());
+});
 
 const clientDistPath = path.resolve(process.cwd(), 'dist');
 if (fs.existsSync(clientDistPath)) {
