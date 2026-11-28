@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { askGemini } from './gemini.js';
-import { saveSessionToDb, loadSessionsFromDb, deleteSessionFromDb, testDb } from './supabase.js';
+import { saveSessionToDb, loadSessionsFromDb, deleteSessionFromDb, testDb, saveUserProfile } from './supabase.js';
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
@@ -345,11 +345,18 @@ app.post('/api/github/verify', async (req, res) => {
         'User-Agent': 'SYNTEHOR-Agent',
       },
     });
-    const data = (await ghRes.json()) as { login?: string; name?: string; avatar_url?: string; message?: string };
+    const data = (await ghRes.json()) as { id?: number; login?: string; name?: string; avatar_url?: string; message?: string };
     if (!ghRes.ok || !data.login) {
       return res.status(401).json({ ok: false, error: data.message || 'Invalid GitHub token.' });
     }
+    await saveUserProfile({
+      github_id: String(data.id ?? data.login),
+      username: data.login,
+      name: data.name || data.login,
+      avatar_url: data.avatar_url || '',
+    });
     return res.json({
+
       ok: true,
       login: data.login,
       name: data.name || data.login,
