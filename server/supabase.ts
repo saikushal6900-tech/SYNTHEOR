@@ -40,3 +40,29 @@ export async function testDb() {
   if (error) return { ok: false, reason: error.message };
   return { ok: true, message: 'Supabase connected and scan_sessions table is ready!' };
 }
+export interface UserProfile {
+  github_id: string;
+  username: string;
+  name: string;
+  avatar_url: string;
+  last_login?: string;
+}
+
+export async function saveUserProfile(profile: UserProfile): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('user_profiles')
+    .upsert({ ...profile, last_login: new Date().toISOString() });
+  if (error) console.error('Supabase profile save error:', error.message);
+}
+
+export async function getUserProfile(githubId: string): Promise<UserProfile | null> {
+  if (!supabase || !githubId) return null;
+  const { data, error } = await supabase
+    .from('user_profiles')
+    .select('*')
+    .eq('github_id', githubId)
+    .single();
+  if (error) return null;
+  return data as UserProfile;
+}
