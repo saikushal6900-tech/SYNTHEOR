@@ -1,3 +1,5 @@
+import 'dotenv/config';
+import { askGemini } from './gemini.js';
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
@@ -173,9 +175,21 @@ app.get('/api/sessions/:id/file', (req, res) => {
   const content = fs.readFileSync(resolved, 'utf8');
   res.json({ path: relPath, content });
 });
+const aiHits = new Map<string, { count: number; resetAt: number }>();
+function allowAiRequest(ip: string): boolean {
+  const now = Date.now();
+  const entry = aiHits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    aiHits.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 15) return false;
+  entry.count++;
+  return true;
+}
 
 // Standalone Fix Agent chat (when no repo session is attached yet)
-app.post('/api/agent/chat', (req, res) => {
+app.post('/api/agent/chat', async (req, res) => {
   const { prompt } = req.body as { prompt?: string };
   const text = (prompt || '').trim();
   const lower = text.toLowerCase();
@@ -202,6 +216,46 @@ app.post('/api/agent/chat', (req, res) => {
       },
     });
   }
+  if (!isCode) {
+    return res.json({
+      reply: {
+        id: uuid(),
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        content:
+          '🛡️ **Code-Only Guardrail:** I can only help with software engineering, security findings, code fixes, and repository reviews. Ask me to review a snippet, explain a vulnerability, or link a scanned repository!',
+      },
+    });
+  }
+
+  if (!allowAiRequest(req.ip || 'unknown')) {
+    return res.status(429).json({
+      reply: {
+        id: uuid(),
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        content: '⏳ Rate limit reached (15 requests/minute). Please wait a moment and try again.',
+      },
+    });
+  }
+
+  try {
+    const aiText = await askGemini(text);
+    if (aiText) {
+      return res.json({
+        reply: {
+          id: uuid(),
+          role: 'assistant',
+          timestamp: new Date().toISOString(),
+          content: aiText,
+        },
+      });
+    }
+  } catch (err) {
+    console.error('Gemini error, falling back to rules:', err);
+  }
+
+  let content =
 
   let content =
     'I am ready in **Standalone AI Agent** mode. Paste any code snippet for a security & bug review, or attach a scanned repository from the `+` button below so I can generate verified patches in an isolated sandbox.';
