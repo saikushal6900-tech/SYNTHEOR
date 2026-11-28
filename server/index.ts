@@ -437,12 +437,7 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
     branch: branchName,
     base: session.branch,
     prUrl,
-    message: pushNote,
-    session,
-  });
-});
-
-    message: pushNote,
+        message: pushNote,
     session,
   });
 });
@@ -493,7 +488,6 @@ app.get('/api/auth/github/callback', async (req, res) => {
 
 const clientDistPath = path.resolve(process.cwd(), 'dist');
 if (fs.existsSync(clientDistPath)) {
-
   app.use(express.static(clientDistPath));
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDistPath, 'index.html'));
@@ -504,3 +498,4 @@ const PORT = Number(process.env.PORT) || 3001;
 app.listen(PORT, () => {
   console.log(`StackShield API running on http://localhost:${PORT}`);
 });
+
