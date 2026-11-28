@@ -4,15 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-  "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
-  "dev:server": "tsx watch server/index.ts",
-  "dev:client": "vite",
-  "build": "vite build",
-  "start": "tsx server/index.ts",
-  "preview": "vite preview"
+    "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "tsx server/index.ts",
+    "preview": "vite preview"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
     "express": "^4.21.1",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
