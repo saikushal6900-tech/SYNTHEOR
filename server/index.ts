@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { askGemini } from './gemini.js';
-import { saveSessionToDb, loadSessionsFromDb, deleteSessionFromDb } from './supabase.js';
+import { saveSessionToDb, loadSessionsFromDb, deleteSessionFromDb, testDb } from './supabase.js';
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
