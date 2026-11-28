@@ -43,6 +43,31 @@ function buildUnifiedDiff(file: string, before: string, after: string): string {
     ...afterLines,
   ].join('\n');
 }
+async function generateGeminiPatch(
+  session: ScanSession,
+  finding: Finding,
+  targetLine: string
+): Promise<{ before: string; after: string; unified: string; explanation: string } | null> {
+  const prompt = [
+    `Fix this issue in ${finding.file} (line ${finding.line}): ${finding.title}`,
+    `Reason: ${finding.plainExplanation}`,
+    `Original line:\n${targetLine}`,
+    `Reply with ONLY the single fixed replacement line of code (no markdown, no backticks, no explanation).`,
+  ].join('\n');
+
+  const aiLine = await askGemini(prompt, `Repo: ${session.repoName}`);
+  if (!aiLine) return null;
+
+  const cleaned = aiLine.replace(/^```[\w]*\n?/, '').replace(/\n?```$/, '').trim();
+  if (!cleaned || cleaned === targetLine) return null;
+
+  return {
+    before: targetLine,
+    after: cleaned,
+    unified: buildUnifiedDiff(finding.file, targetLine, cleaned),
+    explanation: `Gemini generated a secure replacement for ${finding.title}.`,
+  };
+}
 
 function generateSmartPatchForFinding(session: ScanSession, finding: Finding): {
   before: string;
@@ -467,7 +492,7 @@ if (isQuestion) {
     target = active[0];
   }
 
-  if (!target) {
+    if (!target) {
     return {
       id: uuid(),
       role: 'assistant',
@@ -476,8 +501,13 @@ if (isQuestion) {
     };
   }
 
-  const patch = generateSmartPatchForFinding(session, target);
+  let patch = generateSmartPatchForFinding(session, target);
+  if (patch.after.startsWith('// [SYNTEHOR Fixed]')) {
+    const aiPatch = await generateGeminiPatch(session, target, patch.before).catch(() => null);
+    if (aiPatch) patch = aiPatch;
+  }
   const isLowRisk = target.severity === 'low' || target.severity === 'info';
+
 
   if (autoApproveLowRisk && isLowRisk) {
     const applyRes = applyPatchInSandbox(session, target.file, patch.before, patch.after);
