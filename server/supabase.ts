@@ -32,3 +32,11 @@ export async function deleteSessionFromDb(id: string): Promise<void> {
   const { error } = await supabase.from('scan_sessions').delete().eq('id', id);
   if (error) console.error('Supabase delete error:', error.message);
 }
+export async function testDb() {
+  if (!supabase) {
+    return { ok: false, reason: `Missing env vars: url=${Boolean(url)}, key=${Boolean(key)}` };
+  }
+  const { error } = await supabase.from('scan_sessions').select('id').limit(1);
+  if (error) return { ok: false, reason: error.message };
+  return { ok: true, message: 'Supabase connected and scan_sessions table is ready!' };
+}
