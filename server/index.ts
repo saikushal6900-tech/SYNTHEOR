@@ -67,16 +67,6 @@ app.get('/api/sessions', async (req, res) => {
 });
 
 
-// Get single session
-app.get('/api/sessions', (req, res) => {
-  const clientId = String(req.headers['x-client-id'] || '');
-  const list = Array.from(sessions.values())
-    .filter((s) => clientId && sessionOwners.get(s.id) === clientId)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  res.json(list);
-});
-
-
 
 // Delete a session from history
 app.delete('/api/sessions/:id', async (req, res) => {
