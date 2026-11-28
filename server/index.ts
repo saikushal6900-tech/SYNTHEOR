@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { askGemini } from './gemini.js';
+import { saveSessionToDb, loadSessionsFromDb, deleteSessionFromDb } from './supabase.js';
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
@@ -49,12 +50,22 @@ function parseRepoInput(raw: string): { owner: string; repoName: string; cloneUr
 }
 
 // List history sessions
-app.get('/api/sessions', (_req, res) => {
-  const list = Array.from(sessions.values()).sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
+app.get('/api/sessions', async (req, res) => {
+  const clientId = String(req.headers['x-client-id'] || '');
+  let list = Array.from(sessions.values())
+    .filter((s) => clientId && sessionOwners.get(s.id) === clientId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  if (list.length === 0 && clientId) {
+    list = await loadSessionsFromDb(clientId);
+    for (const s of list) {
+      sessions.set(s.id, s);
+      sessionOwners.set(s.id, clientId);
+    }
+  }
   res.json(list);
 });
+
 
 // Get single session
 app.get('/api/sessions', (req, res) => {
@@ -68,8 +79,9 @@ app.get('/api/sessions', (req, res) => {
 
 
 // Delete a session from history
-app.delete('/api/sessions/:id', (req, res) => {
+app.delete('/api/sessions/:id', async (req, res) => {
   const existed = sessions.delete(req.params.id);
+  await deleteSessionFromDb(req.params.id);
   if (!existed) return res.status(404).json({ error: 'Session not found' });
   res.json({ ok: true });
 });
@@ -145,8 +157,9 @@ app.post('/api/scan', async (req, res) => {
   };
 
   sessions.set(id, session);
-  const clientId = String(req.headers['x-client-id'] || '');
-if (clientId) sessionOwners.set(id, clientId);
+    const clientId = String(req.headers['x-client-id'] || '');
+  if (clientId) sessionOwners.set(id, clientId);
+  await saveSessionToDb(session, clientId);
   res.json(session);
 });
 
