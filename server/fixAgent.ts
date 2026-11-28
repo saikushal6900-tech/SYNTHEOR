@@ -5,6 +5,7 @@ import { v4 as uuid } from 'uuid';
 import type { AgentMessage, AuditLogEntry, Finding, ScanSession } from '../src/types/index.js';
 import { runAllAnalyzers, toSarifReport } from './analyzers.js';
 import { walkRepoFiles } from './stackDetector.js';
+import { askGemini } from './gemini.js';
 
 const OFF_TOPIC_PATTERNS = [
   /\b(weather|recipe|joke|movie|cricket|football|stock price|horoscope|love advice|song lyrics)\b/i,
@@ -330,7 +331,38 @@ export async function handleAgentPrompt(
   }
 
   // 2. Explain errors
-  if (lower.includes('explain')) {
+  if (lower.includes('explain')) {const isQuestion =
+  lower.includes('explain') ||
+  lower.includes('why') ||
+  lower.includes('how') ||
+  prompt.trim().endsWith('?');
+
+if (isQuestion) {
+  const active = session.findings.filter((f) => !f.fixed);
+  const target = selectedFindingId ? active.find((f) => f.id === selectedFindingId) : undefined;
+  const repoContext = target
+    ? `Repo: ${session.repoName}\nSelected finding: ${target.title} (${target.severity}) in ${target.file}:${target.line}\nSnippet:\n${target.snippet}`
+    : `Repo: ${session.repoName}\nTop findings:\n${active
+        .slice(0, 6)
+        .map((f) => `- ${f.title} (${f.severity}) at ${f.file}:${f.line}: ${f.plainExplanation}`)
+        .join('\n')}`;
+
+  try {
+    const aiText = await askGemini(prompt, repoContext);
+    if (aiText) {
+      return {
+        id: uuid(),
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        content: aiText,
+        steps: [{ label: `Analyzed ${session.repoName} with Gemini`, status: 'done' }],
+      };
+    }
+  } catch (err) {
+    console.error('Gemini repo Q&A fallback:', err);
+  }
+}
+
     const active = session.findings.filter((f) => !f.fixed);
     const target = selectedFindingId ? active.find((f) => f.id === selectedFindingId) : undefined;
     if (target) {
