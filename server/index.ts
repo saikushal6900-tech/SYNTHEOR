@@ -255,7 +255,6 @@ app.post('/api/agent/chat', async (req, res) => {
     console.error('Gemini error, falling back to rules:', err);
   }
 
-  let content =
 
   let content ='I am ready in **Standalone AI Agent** mode. Paste any code snippet for a security & bug review, or attach a scanned repository from the `+` button below so I can generate verified patches in an isolated sandbox.';
 
