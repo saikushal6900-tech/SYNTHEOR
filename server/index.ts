@@ -30,6 +30,7 @@ const SANDBOX_ROOT = path.join(os.tmpdir(), 'stackshield-sandboxes');
 fs.mkdirSync(SANDBOX_ROOT, { recursive: true });
 
 const sessions = new Map<string, ScanSession>();
+const sessionOwners = new Map<string, string>();
 
 function parseRepoInput(raw: string): { owner: string; repoName: string; cloneUrl: string } {
   const cleaned = raw.trim().replace(/\.git$/, '').replace(/\/$/, '');
@@ -55,11 +56,15 @@ app.get('/api/sessions', (_req, res) => {
 });
 
 // Get single session
-app.get('/api/sessions/:id', (req, res) => {
-  const s = sessions.get(req.params.id);
-  if (!s) return res.status(404).json({ error: 'Session not found' });
-  res.json(s);
+app.get('/api/sessions', (req, res) => {
+  const clientId = String(req.headers['x-client-id'] || '');
+  const list = Array.from(sessions.values())
+    .filter((s) => clientId && sessionOwners.get(s.id) === clientId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  res.json(list);
 });
+
+
 
 // Delete a session from history
 app.delete('/api/sessions/:id', (req, res) => {
@@ -139,6 +144,8 @@ app.post('/api/scan', async (req, res) => {
   };
 
   sessions.set(id, session);
+  const clientId = String(req.headers['x-client-id'] || '');
+if (clientId) sessionOwners.set(id, clientId);
   res.json(session);
 });
 
