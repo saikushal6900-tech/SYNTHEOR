@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
-    "dev:server": "tsx watch server/index.ts",
-    "dev:client": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+  "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
+  "dev:server": "tsx watch server/index.ts",
+  "dev:client": "vite",
+  "build": "vite build",
+  "start": "tsx server/index.ts",
+  "preview": "vite preview"
   },
   "dependencies": {
     "cors": "^2.8.5",
