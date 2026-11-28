@@ -23,6 +23,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '5mb' }));
 
@@ -441,8 +442,58 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
   });
 });
 
+    message: pushNote,
+    session,
+  });
+});
+
+app.get('/api/auth/github', (req, res) => {
+  const clientId = process.env.GITHUB_CLIENT_ID;
+  if (!clientId) {
+    return res.status(500).send('GITHUB_CLIENT_ID is not configured.');
+  }
+  const redirectUri = `${req.protocol}://${req.get('host')}/api/auth/github/callback`;
+  const url = new URL('https://github.com/login/oauth/authorize');
+  url.searchParams.set('client_id', clientId);
+  url.searchParams.set('redirect_uri', redirectUri);
+  url.searchParams.set('scope', 'repo');
+  res.redirect(url.toString());
+});
+
+app.get('/api/auth/github/callback', async (req, res) => {
+  const code = String(req.query.code || '');
+  const clientId = process.env.GITHUB_CLIENT_ID;
+  const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+  if (!code || !clientId || !clientSecret) {
+    return res.redirect('/#github_error=missing_code');
+  }
+
+  try {
+    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+      }),
+    });
+    const data = (await tokenRes.json()) as { access_token?: string };
+    if (!data.access_token) {
+      return res.redirect('/#github_error=oauth_failed');
+    }
+    return res.redirect(`/#github_token=${encodeURIComponent(data.access_token)}`);
+  } catch {
+    return res.redirect('/#github_error=oauth_failed');
+  }
+});
+
 const clientDistPath = path.resolve(process.cwd(), 'dist');
 if (fs.existsSync(clientDistPath)) {
+
   app.use(express.static(clientDistPath));
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDistPath, 'index.html'));
