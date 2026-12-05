@@ -494,32 +494,16 @@ app.get('/api/auth/github/callback', async (req, res) => {
     const ghUserRes = await fetch('https://api.github.com/user', {
       headers: {
         Authorization: `Bearer ${data.access_token}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'SYNTEHOR-Agent',
-      },
-    });
-    if (ghUserRes.ok) {
-      const ghUser = (await ghUserRes.json()) as {
-        id?: number;
-        login?: string;
-        name?: string;
-        avatar_url?: string;
-      };
-      if (ghUser.login) {
-        await saveUserProfile({
-          github_id: String(ghUser.id ?? ghUser.login),
-          username: ghUser.login,
-          name: ghUser.name || ghUser.login,
-          avatar_url: ghUser.avatar_url || '',
-        });
-      }
-    }
-
-    return res.redirect(`/#github_token=${encodeURIComponent(data.access_token)}`);
+     return res.redirect(`/#github_token=${encodeURIComponent(data.access_token)}`);
   } catch {
     return res.redirect('/#github_error=oauth_failed');
   }
 });
+
+app.get('/api/db-check', async (_req, res) => {
+  res.json(await testDb());
+});
+
 
   try {
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
