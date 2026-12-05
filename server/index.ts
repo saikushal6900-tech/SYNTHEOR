@@ -469,7 +469,31 @@ app.get('/api/auth/github/callback', async (req, res) => {
   const code = String(req.query.code || '');
   const clientId = process.env.GITHUB_CLIENT_ID;
   const clientSecret = process.env.GITHUB_CLIENT_SECRET;
-  if (!code || !clientId || !clientSecret) {
+  if (!code || !clientId || !clientSecret) 
+      const ghUserRes = await fetch('https://api.github.com/user', {
+      headers: {
+        Authorization: `Bearer ${data.access_token}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'SYNTEHOR-Agent',
+      },
+    });
+    if (ghUserRes.ok) {
+      const ghUser = (await ghUserRes.json()) as {
+        id?: number;
+        login?: string;
+        name?: string;
+        avatar_url?: string;
+      };
+      if (ghUser.login) {
+        await saveUserProfile({
+          github_id: String(ghUser.id ?? ghUser.login),
+          username: ghUser.login,
+          name: ghUser.name || ghUser.login,
+          avatar_url: ghUser.avatar_url || '',
+        });
+      }
+    }
+{
     return res.redirect('/#github_error=missing_code');
   }
 
