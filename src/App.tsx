@@ -74,6 +74,12 @@ useEffect(() => {
       })
       .catch(() => { });
   }, []);
+  const handleLogout = () => {
+  setSettings((prev) => ({ ...prev, githubToken: '', userName: 'Developer' }));
+  setActiveSessionId(null);
+  setPageHistory(['review']);
+};
+
   useEffect(() => {
     const hash = window.location.hash;
     if (hash.startsWith('#github_token=')) {
@@ -276,6 +282,24 @@ useEffect(() => {
       setActiveAgentChatId(null);
     }
   };
+if (!settings.githubToken) {
+  return (
+    <div className="flex min-h-screen w-screen items-center justify-center bg-[#09090b] p-6 text-zinc-100">
+      <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-[#111114] p-8 text-center shadow-2xl space-y-5">
+        <h1 className="text-2xl font-bold tracking-tight">SYNTHEOR</h1>
+        <p className="text-sm text-zinc-400">
+          Sign in with your GitHub account to create your profile, scan repositories, and fix code with Gemini AI.
+        </p>
+        <a
+          href="/api/auth/github"
+          className="inline-flex w-full items-center justify-center rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white hover:bg-teal-500 transition"
+        >
+          Sign in with GitHub
+        </a>
+      </div>
+    </div>
+  );
+}
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#09090b] text-zinc-100">
@@ -285,7 +309,7 @@ useEffect(() => {
         currentPage={currentPage}
         canGoBack={pageHistory.length > 1}
         onBack={handleBack}
-        onNewSession={handleNewSession}
+        onLogout={handleLogout}
         onNewAgentChat={handleNewAgentChat}
         onNavigatePage={(p) => {
           if (p === 'agent') setSelectedFindingForAgent(null);
