@@ -469,8 +469,29 @@ app.get('/api/auth/github/callback', async (req, res) => {
   const code = String(req.query.code || '');
   const clientId = process.env.GITHUB_CLIENT_ID;
   const clientSecret = process.env.GITHUB_CLIENT_SECRET;
-  if (!code || !clientId || !clientSecret) 
-      const ghUserRes = await fetch('https://api.github.com/user', {
+  if (!code || !clientId || !clientSecret) {
+    return res.redirect('/#github_error=missing_code');
+  }
+
+  try {
+    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+      }),
+    });
+    const data = (await tokenRes.json()) as { access_token?: string };
+    if (!data.access_token) {
+      return res.redirect('/#github_error=oauth_failed');
+    }
+
+    const ghUserRes = await fetch('https://api.github.com/user', {
       headers: {
         Authorization: `Bearer ${data.access_token}`,
         Accept: 'application/vnd.github+json',
@@ -492,9 +513,13 @@ app.get('/api/auth/github/callback', async (req, res) => {
           avatar_url: ghUser.avatar_url || '',
         });
       }
-    }{
-    return res.redirect('/#github_error=missing_code');
+    }
+
+    return res.redirect(`/#github_token=${encodeURIComponent(data.access_token)}`);
+  } catch {
+    return res.redirect('/#github_error=oauth_failed');
   }
+});
 
   try {
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
