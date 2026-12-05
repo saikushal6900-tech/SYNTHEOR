@@ -75,6 +75,7 @@ useEffect(() => {
       .catch(() => { });
   }, []);
   const handleLogout = () => {
+  localStorage.removeItem(SETTINGS_KEY);
   setSettings((prev) => ({ ...prev, githubToken: '', userName: 'Developer' }));
   setActiveSessionId(null);
   setPageHistory(['review']);
@@ -309,7 +310,7 @@ if (!settings.githubToken) {
         currentPage={currentPage}
         canGoBack={pageHistory.length > 1}
         onBack={handleBack}
-        onLogout={handleLogout}
+        onNewSession={handleNewSession}
         onNewAgentChat={handleNewAgentChat}
         onNavigatePage={(p) => {
           if (p === 'agent') setSelectedFindingForAgent(null);
@@ -327,7 +328,7 @@ if (!settings.githubToken) {
         onOpenHelp={() => setModal('help')}
         onOpenInfo={() => setModal('info')}
         onOpenSettings={() => setModal('settings')}
-        onLogout={handleNewSession}
+        onLogout={handleLogout}
       />
 
       <main className="flex flex-1 flex-col overflow-hidden">
