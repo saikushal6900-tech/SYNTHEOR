@@ -492,8 +492,7 @@ app.get('/api/auth/github/callback', async (req, res) => {
           avatar_url: ghUser.avatar_url || '',
         });
       }
-    }
-{
+    }{
     return res.redirect('/#github_error=missing_code');
   }
 
