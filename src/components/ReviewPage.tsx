@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, GitBranch, Github } from 'lucide-react';
 import { AsciiHorizon } from './AsciiHorizon';
 import { CloneLoadingView } from './CloneLoadingView';
@@ -6,13 +6,27 @@ import { CloneLoadingView } from './CloneLoadingView';
 interface ReviewPageProps {
   isScanning: boolean;
   scanError?: string | null;
+  githubToken?: string;
   onStartScan: (repoInput: string, branch: string) => void;
 }
 
-export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, onStartScan }) => {
+export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, githubToken, onStartScan }) => {
   const [repoInput, setRepoInput] = useState('');
   const [branch, setBranch] = useState('main');
   const formRef = useRef<HTMLFormElement>(null);
+  const [myRepos, setMyRepos] = useState<{ full_name: string; default_branch: string }[]>([]);
+
+  useEffect(() => {
+    if (!githubToken) return;
+    fetch('https://api.github.com/user/repos?sort=updated&per_page=20', {
+      headers: { Authorization: `Bearer ${githubToken}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (Array.isArray(list)) setMyRepos(list);
+      })
+      .catch(() => {});
+  }, [githubToken]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,6 +87,29 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, o
             </label>
             <span className="text-[11px] font-mono text-zinc-500">SARIF 2.1.0</span>
           </div>
+
+          {myRepos.length > 0 && (
+            <select
+              value=""
+              onChange={(e) => {
+                const chosen = myRepos.find((r) => r.full_name === e.target.value);
+                if (chosen) {
+                  setRepoInput(chosen.full_name);
+                  setBranch(chosen.default_branch || 'main');
+                }
+              }}
+              className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-4 py-2.5 text-xs font-mono text-zinc-300 focus:border-teal-500/60 focus:outline-none"
+            >
+              <option value="" disabled>
+                Pick one of your GitHub repositories...
+              </option>
+              {myRepos.map((r) => (
+                <option key={r.full_name} value={r.full_name}>
+                  {r.full_name} ({r.default_branch})
+                </option>
+              ))}
+            </select>
+          )}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <input

@@ -381,6 +381,7 @@ if (!settings.githubToken) {
             <ReviewPage
               isScanning={isScanning}
               scanError={scanError}
+              githubToken={settings.githubToken}
               onStartScan={handleStartScan}
             />
           )}
