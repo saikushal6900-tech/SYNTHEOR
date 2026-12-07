@@ -175,6 +175,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
             prompt: trimmed,
             selectedFindingId: overrideFindingId ?? selectedFindingId,
             autoApproveLowRisk,
+            mode: overrideFindingId ? 'fix' : agentMode,
             history: messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
           }),
         });

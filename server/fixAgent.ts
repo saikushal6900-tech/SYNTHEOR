@@ -341,7 +341,8 @@ export async function handleAgentPrompt(
   prompt: string,
   selectedFindingId?: string,
   autoApproveLowRisk = false,
-  history: ChatTurn[] = []
+  history: ChatTurn[] = [],
+  mode: 'chat' | 'fix' = 'fix'
 ): Promise<AgentMessage> {
   if (!isCodeRelatedPrompt(prompt)) {
     return {
@@ -374,6 +375,7 @@ export async function handleAgentPrompt(
 
   // 2. Explain / Q&A (supports any question + surrounding code + chat history)
   const isQuestion =
+    (mode === 'chat' && !lower.startsWith('fix ') && !lower.includes('fix all')) ||
     lower.includes('explain') ||
     lower.includes('why') ||
     lower.includes('how') ||

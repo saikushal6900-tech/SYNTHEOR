@@ -329,9 +329,10 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
     selectedFindingId?: string;
     autoApproveLowRisk?: boolean;
     history?: { role: string; content: string }[];
+    mode?: 'chat' | 'fix';
   };
 
-  const reply = await handleAgentPrompt(session, prompt, selectedFindingId, Boolean(autoApproveLowRisk), Array.isArray(history) ? history : []);
+  const reply = await handleAgentPrompt(session, prompt, selectedFindingId, Boolean(autoApproveLowRisk), Array.isArray(history) ? history : [], mode === 'chat' ? 'chat' : 'fix');
   res.json({ reply, session });
 });
 
