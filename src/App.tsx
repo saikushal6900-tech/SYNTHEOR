@@ -96,8 +96,13 @@ useEffect(() => {
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data?.ok && data.login) {
-            setSettings((prev) => ({ ...prev, userName: data.login }));
-          }
+  setSettings((prev) => ({
+    ...prev,
+    userName: data.login,
+    avatarUrl: data.avatarUrl || '',
+  }));
+}
+
         })
         .catch(() => {});
     }
@@ -325,6 +330,7 @@ if (!settings.githubToken) {
         onSelectAgentChat={handleSelectAgentChat}
         onDeleteAgentChat={handleDeleteAgentChat}
         userName={settings.userName}
+        avatarUrl={settings.avatarUrl}
         onOpenHelp={() => setModal('help')}
         onOpenInfo={() => setModal('info')}
         onOpenSettings={() => setModal('settings')}
