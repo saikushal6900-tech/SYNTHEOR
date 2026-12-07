@@ -99,4 +99,5 @@ export interface AppSettings {
   githubToken: string;
   llmApiKey: string;
   userName: string;
+  avatarUrl?: string;
 }
