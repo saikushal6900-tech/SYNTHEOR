@@ -87,12 +87,14 @@ app.delete('/api/sessions/:id', async (req, res) => {
 
 // Clone & Analyse a GitHub Repo
 app.post('/api/scan', async (req, res) => {
-  const { repoInput, branch } = req.body as { repoInput?: string; branch?: string };
+  const { repoInput, branch, githubToken } = req.body as { repoInput?: string; branch?: string; githubToken?: string };
   if (!repoInput || !repoInput.trim()) {
     return res.status(400).json({ error: 'Repository URL or owner/repo is required.' });
   }
 
   const { owner, repoName, cloneUrl } = parseRepoInput(repoInput);
+  const token = (githubToken || '').trim();
+  const authCloneUrl = token ? cloneUrl.replace('https://', `https://x-access-token:${token}@`) : cloneUrl;
   const targetBranch = (branch || 'main').trim();
   const id = uuid();
   const sandboxPath = path.join(SANDBOX_ROOT, id);
@@ -103,7 +105,7 @@ app.post('/api/scan', async (req, res) => {
   try {
     await execFileAsync(
       'git',
-      ['clone', '--depth', '1', '--branch', targetBranch, cloneUrl, sandboxPath],
+      ['clone', '--depth', '1', '--branch', targetBranch, authCloneUrl, sandboxPath],
       { timeout: 12000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }
     );
   } catch {
@@ -111,7 +113,7 @@ app.post('/api/scan', async (req, res) => {
     try {
       fs.rmSync(sandboxPath, { recursive: true, force: true });
       fs.mkdirSync(sandboxPath, { recursive: true });
-      await execFileAsync('git', ['clone', '--depth', '1', cloneUrl, sandboxPath], {
+      await execFileAsync('git', ['clone', '--depth', '1', authCloneUrl, sandboxPath], {
         timeout: 12000,
         env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
       });

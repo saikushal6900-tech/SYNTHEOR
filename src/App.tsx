@@ -231,7 +231,7 @@ useEffect(() => {
   'Content-Type': 'application/json',
   'x-client-id': getClientId(),
 },
-          body: JSON.stringify({ repoInput, branch }),
+          body: JSON.stringify({ repoInput, branch, githubToken: settings.githubToken }),
         }),
         // Minimum 1.8s so the live clone stream transition is smooth and readable
         new Promise((resolve) => setTimeout(resolve, 1800)),
