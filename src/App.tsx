@@ -7,7 +7,14 @@ import { HelpModal, InfoModal, SettingsModal } from './components/Modals';
 import type { AgentChatThread, AgentMessage, AppSettings, Finding, ScanSession } from './types';
 
 const AGENT_CHATS_KEY = 'stackshield-agent-chats';
-
+function getClientId(): string {
+  let id = localStorage.getItem('syntheor-client-id');
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem('syntheor-client-id', id);
+  }
+  return id;
+}
 export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [pageHistory, setPageHistory] = useState<PageView[]>(['review']);
@@ -67,7 +74,9 @@ useEffect(() => {
   }, [agentChats]);
 
   useEffect(() => {
-    fetch('/api/sessions')
+    fetch('/api/sessions', {
+  headers: { 'x-client-id': getClientId() },
+})
       .then((r) => (r.ok ? r.json() : []))
       .then((list: ScanSession[]) => {
         if (Array.isArray(list)) setSessions(list);
@@ -196,7 +205,10 @@ useEffect(() => {
       const [res] = await Promise.all([
         fetch('/api/scan', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+  'Content-Type': 'application/json',
+  'x-client-id': getClientId(),
+},
           body: JSON.stringify({ repoInput, branch }),
         }),
         // Minimum 1.8s so the live clone stream transition is smooth and readable
