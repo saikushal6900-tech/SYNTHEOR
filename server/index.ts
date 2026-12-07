@@ -178,6 +178,7 @@ app.post('/api/sessions/:id/rescan', async (req, res) => {
   }
 
   await rescanSessionSandbox(session);
+  await saveSessionToDb(session, sessionOwners.get(session.id) || '');
   res.json(session);
 });
 
@@ -327,6 +328,7 @@ app.post('/api/sessions/:id/agent/apply', async (req, res) => {
     return res.status(400).json({ error: applyRes.message });
   }
   const rescan = await rescanSessionSandbox(session);
+  await saveSessionToDb(session, sessionOwners.get(session.id) || '');
   res.json({ ok: true, message: applyRes.message, rescan, session });
 });
 
@@ -339,6 +341,7 @@ app.post('/api/sessions/:id/agent/undo', async (req, res) => {
   if (undoRes.ok) {
     await rescanSessionSandbox(session);
   }
+  await saveSessionToDb(session, sessionOwners.get(session.id) || '');
   res.json({ ...undoRes, session });
 });
 
@@ -387,6 +390,7 @@ app.post('/api/sessions/:id/agent/fix-all', async (req, res) => {
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
   const result = await fixAllFindingsInSandbox(session);
+  await saveSessionToDb(session, sessionOwners.get(session.id) || '');
   res.json({ ...result, session });
 });
 
