@@ -5,7 +5,7 @@ import { v4 as uuid } from 'uuid';
 import type { AgentMessage, AuditLogEntry, Finding, ScanSession } from '../src/types/index.js';
 import { runAllAnalyzers, toSarifReport } from './analyzers.js';
 import { walkRepoFiles } from './stackDetector.js';
-import { askGemini } from './gemini.js';
+import { askGemini, type ChatTurn } from './gemini.js';
 
 const OFF_TOPIC_PATTERNS = [
   /\b(weather|recipe|joke|movie|cricket|football|stock price|horoscope|love advice|song lyrics)\b/i,
@@ -48,24 +48,36 @@ async function generateGeminiPatch(
   finding: Finding,
   targetLine: string
 ): Promise<{ before: string; after: string; unified: string; explanation: string } | null> {
+  let fileContext = targetLine;
+  try {
+    const abs = path.join(session.sandboxPath, finding.file);
+    const lines = fs.readFileSync(abs, 'utf8').split('\n');
+    const start = Math.max(0, finding.line - 10);
+    const end = Math.min(lines.length, finding.line + 10);
+    fileContext = lines.slice(start, end).map((l, i) => `${start + i + 1}: ${l}`).join('\n');
+  } catch {
+    // fallback to single line
+  }
+
   const prompt = [
     `Fix this issue in ${finding.file} (line ${finding.line}): ${finding.title}`,
     `Reason: ${finding.plainExplanation}`,
-    `Original line:\n${targetLine}`,
-    `Reply with ONLY the single fixed replacement line of code (no markdown, no backticks, no explanation).`,
-  ].join('\n');
+    `Surrounding file context:\n${fileContext}`,
+    `Exact line to replace:\n${targetLine}`,
+    `Reply with ONLY the replacement code for that exact line (preserving indentation, real variable/table names, no markdown, no backticks).`,
+  ].join('\n\n');
 
   const aiLine = await askGemini(prompt, `Repo: ${session.repoName}`);
   if (!aiLine) return null;
 
-  const cleaned = aiLine.replace(/^```[\w]*\n?/, '').replace(/\n?```$/, '').trim();
-  if (!cleaned || cleaned === targetLine) return null;
+  const cleaned = aiLine.replace(/^```[\w]*\n?/, '').replace(/\n?```$/, '').trimEnd();
+  if (!cleaned || cleaned.trim() === targetLine.trim()) return null;
 
   return {
     before: targetLine,
     after: cleaned,
     unified: buildUnifiedDiff(finding.file, targetLine, cleaned),
-    explanation: `Gemini generated a secure replacement for ${finding.title}.`,
+    explanation: `Gemini generated a context-aware fix for ${finding.title}.`,
   };
 }
 
@@ -233,7 +245,11 @@ export async function fixAllFindingsInSandbox(session: ScanSession): Promise<{
   const fixedFiles = new Set<string>();
 
   for (const finding of active) {
-    const patch = generateSmartPatchForFinding(session, finding);
+    let patch = generateSmartPatchForFinding(session, finding);
+    if (patch.after.startsWith('// [SYNTEHOR Fixed]')) {
+      const aiPatch = await generateGeminiPatch(session, finding, patch.before).catch(() => null);
+      if (aiPatch) patch = aiPatch;
+    }
     if (patch.before === patch.after) continue;
     const absFile = path.join(session.sandboxPath, finding.file);
     if (!fs.existsSync(absFile)) continue;
@@ -324,7 +340,8 @@ export async function handleAgentPrompt(
   session: ScanSession,
   prompt: string,
   selectedFindingId?: string,
-  autoApproveLowRisk = false
+  autoApproveLowRisk = false,
+  history: ChatTurn[] = []
 ): Promise<AgentMessage> {
   if (!isCodeRelatedPrompt(prompt)) {
     return {
@@ -355,52 +372,50 @@ export async function handleAgentPrompt(
     };
   }
 
-  // 2. Explain errors
-  if (lower.includes('explain')) {const isQuestion =
-  lower.includes('explain') ||
-  lower.includes('why') ||
-  lower.includes('how') ||
-  prompt.trim().endsWith('?');
+  // 2. Explain / Q&A (supports any question + surrounding code + chat history)
+  const isQuestion =
+    lower.includes('explain') ||
+    lower.includes('why') ||
+    lower.includes('how') ||
+    lower.includes('what') ||
+    lower.includes('review') ||
+    lower.includes('suggest') ||
+    prompt.trim().endsWith('?');
 
-if (isQuestion) {
-  const active = session.findings.filter((f) => !f.fixed);
-  const target = selectedFindingId ? active.find((f) => f.id === selectedFindingId) : undefined;
-  const repoContext = target
-    ? `Repo: ${session.repoName}\nSelected finding: ${target.title} (${target.severity}) in ${target.file}:${target.line}\nSnippet:\n${target.snippet}`
-    : `Repo: ${session.repoName}\nTop findings:\n${active
-        .slice(0, 6)
-        .map((f) => `- ${f.title} (${f.severity}) at ${f.file}:${f.line}: ${f.plainExplanation}`)
-        .join('\n')}`;
-
-  try {
-    const aiText = await askGemini(prompt, repoContext);
-    if (aiText) {
-      return {
-        id: uuid(),
-        role: 'assistant',
-        timestamp: new Date().toISOString(),
-        content: aiText,
-        steps: [{ label: `Analyzed ${session.repoName} with Gemini`, status: 'done' }],
-      };
-    }
-  } catch (err) {
-    console.error('Gemini repo Q&A fallback:', err);
-  }
-}
-
+  if (isQuestion) {
     const active = session.findings.filter((f) => !f.fixed);
     const target = selectedFindingId ? active.find((f) => f.id === selectedFindingId) : undefined;
+    let codeWindow = '';
     if (target) {
-      return {
-        id: uuid(),
-        role: 'assistant',
-        timestamp: new Date().toISOString(),
-        content: `### ${target.title}\n- **Location:** \`${target.file}:${target.line}\`\n- **Severity:** \`${target.severity.toUpperCase()}\` (${target.tool})\n- **Why it matters:** ${target.plainExplanation}\n- **Exploitability:** ${target.exploitability}\n\nWould you like me to generate a secure patch for this issue?`,
-        steps: [
-          { label: 'Read SARIF finding context', status: 'done' },
-          { label: 'Inspect surrounding code', status: 'done' },
-        ],
-      };
+      try {
+        const lines = fs.readFileSync(path.join(session.sandboxPath, target.file), 'utf8').split('\n');
+        const sIdx = Math.max(0, target.line - 12);
+        const eIdx = Math.min(lines.length, target.line + 12);
+        codeWindow = lines.slice(sIdx, eIdx).map((l, i) => `${sIdx + i + 1}: ${l}`).join('\n');
+      } catch {
+        codeWindow = target.snippet;
+      }
+    }
+    const repoContext = target
+      ? `Repo: ${session.repoName}\nSelected finding: ${target.title} (${target.severity}) in ${target.file}:${target.line}\nCode:\n${codeWindow}`
+      : `Repo: ${session.repoName}\nTop findings:\n${active
+          .slice(0, 8)
+          .map((f) => `- ${f.title} (${f.severity}) at ${f.file}:${f.line}: ${f.plainExplanation}`)
+          .join('\n')}`;
+
+    try {
+      const aiText = await askGemini(prompt, repoContext, history);
+      if (aiText) {
+        return {
+          id: uuid(),
+          role: 'assistant',
+          timestamp: new Date().toISOString(),
+          content: aiText,
+          steps: [{ label: `Analyzed ${session.repoName} with Gemini`, status: 'done' }],
+        };
+      }
+    } catch (err) {
+      console.error('Gemini repo Q&A fallback:', err);
     }
 
     const summary = active
@@ -412,8 +427,10 @@ if (isQuestion) {
       id: uuid(),
       role: 'assistant',
       timestamp: new Date().toISOString(),
-      content: active.length
-        ? `Here is a plain-language breakdown of the top active findings in **${session.repoName}**:\n\n${summary}`
+      content: target
+        ? `### ${target.title}\n- **Location:** \`${target.file}:${target.line}\`\n- **Why it matters:** ${target.plainExplanation}`
+        : active.length
+        ? `Here is a breakdown of the top active findings in **${session.repoName}**:\n\n${summary}`
         : 'All detected findings in this repository have been resolved!',
       steps: [{ label: `Analyzed ${active.length} active SARIF findings`, status: 'done' }],
     };
@@ -501,11 +518,9 @@ if (isQuestion) {
     };
   }
 
-  let patch = generateSmartPatchForFinding(session, target);
-  if (patch.after.startsWith('// [SYNTEHOR Fixed]')) {
-    const aiPatch = await generateGeminiPatch(session, target, patch.before).catch(() => null);
-    if (aiPatch) patch = aiPatch;
-  }
+  const fallbackPatch = generateSmartPatchForFinding(session, target);
+  const aiPatch = await generateGeminiPatch(session, target, fallbackPatch.before).catch(() => null);
+  const patch = aiPatch || fallbackPatch;
   const isLowRisk = target.severity === 'low' || target.severity === 'info';
 
 

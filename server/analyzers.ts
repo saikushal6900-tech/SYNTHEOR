@@ -3,6 +3,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { Finding, FindingCategory, Severity } from '../src/types/index.js';
+import { askGeminiJson } from './gemini.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -371,17 +372,79 @@ async function runOptionalExternalTools(rootDir: string): Promise<Finding[]> {
   }
 }
 
+
+async function runGeminiDeepReview(rootDir: string, files: string[]): Promise<Finding[]> {
+  const codeExts = new Set(['.ts', '.tsx', '.js', '.jsx', '.py', '.go', '.java', '.php', '.rb']);
+  const candidateFiles = files
+    .filter((f) => codeExts.has(path.extname(f).toLowerCase()) && !f.includes('test') && !f.includes('.min.'))
+    .slice(0, 5);
+
+  if (candidateFiles.length === 0) return [];
+
+  const bundle = candidateFiles
+    .map((rel) => {
+      try {
+        const content = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+        if (content.length > 12000) return '';
+        const numbered = content.split('\n').slice(0, 120).map((l, i) => `${i + 1}: ${l}`).join('\n');
+        return `=== FILE: ${rel} ===\n${numbered}`;
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  if (!bundle) return [];
+
+  interface AiIssue {
+    file: string;
+    line: number;
+    title: string;
+    severity: Severity;
+    category: FindingCategory;
+    plainExplanation: string;
+    snippet: string;
+  }
+
+  const result = await askGeminiJson<{ issues?: AiIssue[] }>(
+    `Review these source files for real security vulnerabilities, auth/validation gaps, or logic bugs that simple regex rules miss. Return JSON: {"issues": [{"file": "...", "line": 1, "title": "...", "severity": "critical|high|medium|low", "category": "Security|Code error", "plainExplanation": "...", "snippet": "exact single line"}]}. Return at most 5 high-signal issues.`,
+    bundle
+  ).catch(() => null);
+
+  if (!result?.issues || !Array.isArray(result.issues)) return [];
+
+  return result.issues
+    .filter((i) => i.file && i.line && i.title)
+    .slice(0, 5)
+    .map((i, idx) => ({
+      id: `AI-REV-${idx}-${i.file}-${i.line}`.replace(/[^a-zA-Z0-9_-]/g, '_'),
+      ruleId: `AI-REVIEW-${idx + 1}`,
+      title: i.title,
+      description: i.plainExplanation,
+      plainExplanation: i.plainExplanation,
+      exploitability: 'Identified by Gemini AI deep code review.',
+      category: i.category === 'Code error' ? 'Code error' : 'Security',
+      severity: ['critical', 'high', 'medium', 'low', 'info'].includes(i.severity) ? i.severity : 'medium',
+      file: i.file,
+      line: Number(i.line) || 1,
+      snippet: (i.snippet || '').trim().slice(0, 180),
+      tool: 'Gemini AI Deep Review',
+    }));
+}
+
 export async function runAllAnalyzers(rootDir: string, files: string[]): Promise<Finding[]> {
   const findings: Finding[] = [];
   const seen = new Set<string>();
 
   // Parallel analyzer tasks
-  const [depFindings, extFindings] = await Promise.all([
+  const [depFindings, extFindings, aiFindings] = await Promise.all([
     Promise.resolve(checkDependencies(rootDir, files)),
     runOptionalExternalTools(rootDir),
+    runGeminiDeepReview(rootDir, files),
   ]);
 
-  for (const f of [...depFindings, ...extFindings]) {
+  for (const f of [...depFindings, ...extFindings, ...aiFindings]) {
     const key = `${f.ruleId}:${f.file}:${f.line}`;
     if (!seen.has(key)) {
       seen.add(key);

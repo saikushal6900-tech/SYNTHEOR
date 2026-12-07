@@ -229,7 +229,7 @@ function allowAiRequest(ip: string): boolean {
 
 // Standalone Fix Agent chat (when no repo session is attached yet)
 app.post('/api/agent/chat', async (req, res) => {
-  const { prompt } = req.body as { prompt?: string };
+  const { prompt, history } = req.body as { prompt?: string; history?: { role: string; content: string }[] };
   const text = (prompt || '').trim();
   const lower = text.toLowerCase();
 
@@ -242,7 +242,7 @@ app.post('/api/agent/chat', async (req, res) => {
     'explain', 'review', 'scan', 'audit', 'help', 'hi', 'hello',
   ];
 
-  const isCode = codeKeywords.some((kw) => lower.includes(kw)) || text.includes('`') || text.includes('{');
+  const isCode = (Array.isArray(history) && history.length > 0) || codeKeywords.some((kw) => lower.includes(kw)) || text.includes('`') || text.includes('{');
 
   if (!isCode) {
     return res.json({
@@ -279,7 +279,7 @@ app.post('/api/agent/chat', async (req, res) => {
   }
 
   try {
-    const aiText = await askGemini(text);
+    const aiText = await askGemini(text, '', Array.isArray(history) ? history : []);
     if (aiText) {
       return res.json({
         reply: {
@@ -324,13 +324,14 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
   await ensureSandbox(session);
-  const { prompt, selectedFindingId, autoApproveLowRisk } = req.body as {
+  const { prompt, selectedFindingId, autoApproveLowRisk, history } = req.body as {
     prompt: string;
     selectedFindingId?: string;
     autoApproveLowRisk?: boolean;
+    history?: { role: string; content: string }[];
   };
 
-  const reply = await handleAgentPrompt(session, prompt, selectedFindingId, Boolean(autoApproveLowRisk));
+  const reply = await handleAgentPrompt(session, prompt, selectedFindingId, Boolean(autoApproveLowRisk), Array.isArray(history) ? history : []);
   res.json({ reply, session });
 });
 

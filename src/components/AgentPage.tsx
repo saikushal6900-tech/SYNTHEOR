@@ -134,6 +134,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
             prompt: trimmed,
             selectedFindingId: overrideFindingId ?? selectedFindingId,
             autoApproveLowRisk,
+            history: messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
           }),
         });
         const data = await res.json();
@@ -143,7 +144,11 @@ export const AgentPage: React.FC<AgentPageProps> = ({
         const res = await fetch('/api/agent/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: trimmed, mode: agentMode }),
+          body: JSON.stringify({
+            prompt: trimmed,
+            mode: agentMode,
+            history: messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+          }),
         });
         const data = await res.json();
         if (data.reply) setMessages((prev) => [...prev, data.reply]);
