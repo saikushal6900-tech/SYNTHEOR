@@ -559,6 +559,17 @@ export const AgentPage: React.FC<AgentPageProps> = ({
               )}
             </div>
           ))}
+          {busy && (
+            <div className="flex gap-3 justify-start">
+              <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/20 border border-teal-500/30">
+                <Bot className="h-4 w-4 text-teal-400 animate-pulse" />
+              </div>
+              <div className="rounded-2xl bg-[#0d1315] border border-zinc-800/90 px-4 py-3 text-xs text-zinc-400 flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-teal-400 animate-ping" />
+                SYNTEHOR is thinking...
+              </div>
+            </div>
+          )}
           <div ref={chatEndRef} />
         </div>
 
