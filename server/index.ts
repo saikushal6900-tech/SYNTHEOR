@@ -521,6 +521,10 @@ app.get('/api/auth/github/callback', async (req, res) => {
   }
 });
 
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, uptime: process.uptime() });
+});
+
 app.get('/api/db-check', async (_req, res) => {
   res.json(await testDb());
 });
