@@ -164,11 +164,27 @@ app.post('/api/scan', async (req, res) => {
   res.json(session);
 });
 
+async function ensureSandbox(session: ScanSession): Promise<void> {
+  if (fs.existsSync(session.sandboxPath)) return;
+  fs.mkdirSync(session.sandboxPath, { recursive: true });
+  const cloneUrl = `https://github.com/${session.repoName}.git`;
+  try {
+    await execFileAsync(
+      'git',
+      ['clone', '--depth', '1', '--branch', session.branch || 'main', cloneUrl, session.sandboxPath],
+      { timeout: 12000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }
+    );
+  } catch {
+    createSampleRepoInSandbox(session.sandboxPath, session.repoName);
+  }
+}
+
 // Rescan / change branch
 app.post('/api/sessions/:id/rescan', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
+  await ensureSandbox(session);
   const { branch } = req.body as { branch?: string };
   if (branch && branch !== session.branch) {
     session.branch = branch;
@@ -307,6 +323,7 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
+  await ensureSandbox(session);
   const { prompt, selectedFindingId, autoApproveLowRisk } = req.body as {
     prompt: string;
     selectedFindingId?: string;
@@ -322,6 +339,7 @@ app.post('/api/sessions/:id/agent/apply', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
+  await ensureSandbox(session);
   const { file, before, after } = req.body as { file: string; before: string; after: string };
   const applyRes = applyPatchInSandbox(session, file, before, after);
   if (!applyRes.ok) {
@@ -389,6 +407,7 @@ app.post('/api/sessions/:id/agent/fix-all', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
+  await ensureSandbox(session);
   const result = await fixAllFindingsInSandbox(session);
   await saveSessionToDb(session, sessionOwners.get(session.id) || '');
   res.json({ ...result, session });
@@ -399,6 +418,7 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
+  await ensureSandbox(session);
   const { githubToken, commitMessage, branchName: customBranch } = (req.body || {}) as {
     githubToken?: string;
     commitMessage?: string;
