@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { ScanSession } from '../src/types/index.js';
+import type { AgentChatThread, ScanSession } from '../src/types/index.js';
 
 const url = process.env.SUPABASE_URL?.trim();
 const key = process.env.SUPABASE_SECRET_KEY?.trim();
@@ -65,4 +65,37 @@ export async function getUserProfile(githubId: string): Promise<UserProfile | nu
     .single();
   if (error) return null;
   return data as UserProfile;
+}
+
+export async function saveChatToDb(chat: AgentChatThread, clientId = ''): Promise<void> {
+  if (!supabase || !clientId) return;
+  const { error } = await supabase
+    .from('agent_chats')
+    .upsert({
+      id: chat.id,
+      client_id: clientId,
+      data: chat,
+      updated_at: chat.updatedAt || new Date().toISOString(),
+    });
+  if (error) console.error('Supabase chat save error:', error.message);
+}
+
+export async function loadChatsFromDb(clientId: string): Promise<AgentChatThread[]> {
+  if (!supabase || !clientId) return [];
+  const { data, error } = await supabase
+    .from('agent_chats')
+    .select('data')
+    .eq('client_id', clientId)
+    .order('updated_at', { ascending: false });
+  if (error) {
+    console.error('Supabase chat load error:', error.message);
+    return [];
+  }
+  return (data ?? []).map((row) => row.data as AgentChatThread);
+}
+
+export async function deleteChatFromDb(id: string): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.from('agent_chats').delete().eq('id', id);
+  if (error) console.error('Supabase chat delete error:', error.message);
 }

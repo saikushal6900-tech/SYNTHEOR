@@ -83,6 +83,15 @@ useEffect(() => {
       })
       .catch(() => { });
   }, []);
+  useEffect(() => {
+    fetch('/api/chats', { headers: { 'x-client-id': getClientId() } })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: AgentChatThread[]) => {
+        if (Array.isArray(list) && list.length > 0) setAgentChats(list);
+      })
+      .catch(() => {});
+  }, []);
+
   const handleLogout = () => {
   localStorage.removeItem(SETTINGS_KEY);
   setSettings((prev) => ({ ...prev, githubToken: '', userName: 'Developer' }));
@@ -179,6 +188,14 @@ useEffect(() => {
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       agentChatsRef.current = updatedList;
       setAgentChats(updatedList);
+      const saved = updatedList.find((c) => c.id === existing.id);
+      if (saved) {
+        fetch('/api/chats', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-client-id': getClientId() },
+          body: JSON.stringify(saved),
+        }).catch(() => {});
+      }
       return;
     }
 
@@ -196,6 +213,11 @@ useEffect(() => {
     const nextList = [created, ...agentChatsRef.current];
     agentChatsRef.current = nextList;
     setAgentChats(nextList);
+    fetch('/api/chats', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-client-id': getClientId() },
+      body: JSON.stringify(created),
+    }).catch(() => {});
   };
 
   const handleStartScan = async (repoInput: string, branch: string) => {
@@ -290,6 +312,7 @@ useEffect(() => {
   };
 
   const handleDeleteAgentChat = (chatId: string) => {
+    fetch(`/api/chats/${chatId}`, { method: 'DELETE' }).catch(() => {});
     setAgentChats((prev) => {
       const next = prev.filter((c) => c.id !== chatId);
       agentChatsRef.current = next;
