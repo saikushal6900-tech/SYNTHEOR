@@ -1,6 +1,15 @@
 import 'dotenv/config';
 import { askGemini } from './gemini.js';
-import { saveSessionToDb, loadSessionsFromDb, deleteSessionFromDb, testDb, saveUserProfile } from './supabase.js';
+import {
+  saveSessionToDb,
+  loadSessionsFromDb,
+  deleteSessionFromDb,
+  testDb,
+  saveUserProfile,
+  saveChatToDb,
+  loadChatsFromDb,
+  deleteChatFromDb,
+} from './supabase.js';
 import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
@@ -521,9 +530,27 @@ app.get('/api/auth/github/callback', async (req, res) => {
   }
 });
 
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, uptime: process.uptime() });
+app.get('/api/chats', async (req, res) => {
+  const clientId = String(req.headers['x-client-id'] || '');
+  if (!clientId) return res.json([]);
+  const chats = await loadChatsFromDb(clientId);
+  res.json(chats);
 });
+
+app.post('/api/chats', async (req, res) => {
+  const clientId = String(req.headers['x-client-id'] || '');
+  const chat = req.body;
+  if (clientId && chat?.id) {
+    await saveChatToDb(chat, clientId);
+  }
+  res.json({ ok: true });
+});
+
+app.delete('/api/chats/:id', async (req, res) => {
+  await deleteChatFromDb(req.params.id);
+  res.json({ ok: true });
+});
+
 
 app.get('/api/db-check', async (_req, res) => {
   res.json(await testDb());
