@@ -49,6 +49,47 @@ const STANDALONE_PROMPTS = [
   'How to rotate & secure leaked AWS keys?',
 ];
 
+function FormattedContent({ text }: { text: string }) {
+  const parts = text.split(/(```[\s\S]*?```)/g);
+  return (
+    <div className="space-y-2 whitespace-pre-wrap">
+      {parts.map((part, idx) => {
+        if (part.startsWith("```") && part.endsWith("```")) {
+          const inner = part.slice(3, -3).replace(/^\w+\n/, "");
+          return (
+            <div key={idx} className="relative rounded-xl border border-zinc-800 bg-[#09090b] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText(inner)}
+                className="absolute right-2 top-2 rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] font-mono text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+              >
+                Copy
+              </button>
+              <pre className="overflow-x-auto p-3 pr-14 font-mono text-[11px] leading-5 text-emerald-300">
+                {inner}
+              </pre>
+            </div>
+          );
+        }
+        const segments = part.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+        return (
+          <span key={idx}>
+            {segments.map((seg, j) => {
+              if (seg.startsWith("**") && seg.endsWith("**")) {
+                return <strong key={j} className="font-semibold text-white">{seg.slice(2, -2)}</strong>;
+              }
+              if (seg.startsWith("`") && seg.endsWith("`")) {
+                return <code key={j} className="rounded bg-zinc-900 px-1 py-0.5 font-mono text-[11px] text-teal-300">{seg.slice(1, -1)}</code>;
+              }
+              return <React.Fragment key={j}>{seg}</React.Fragment>;
+            })}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function getTimeGreeting(): string {
   const hour = new Date().getHours();
   if (hour < 12) return 'Morning';
@@ -497,7 +538,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
                   </div>
                 )}
 
-                <div className="whitespace-pre-wrap">{m.content}</div>
+                <FormattedContent text={m.content} />
 
                 {m.diff && (
                   <div className="rounded-xl border border-zinc-800 bg-[#09090b] overflow-hidden">
