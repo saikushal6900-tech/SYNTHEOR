@@ -23,13 +23,8 @@ const CODE_KEYWORDS = [
 
 export function isCodeRelatedPrompt(prompt: string): boolean {
   const lower = prompt.toLowerCase().trim();
-  if (OFF_TOPIC_PATTERNS.some((rx) => rx.test(lower))) return false;
-  if (CODE_KEYWORDS.some((kw) => lower.includes(kw))) return true;
-  // Allow short confirmations or file/line references
-  if (lower.length < 180 && (lower.includes('.') || lower.includes('/') || lower.includes('?'))) {
-    return !OFF_TOPIC_PATTERNS.some((rx) => rx.test(lower));
-  }
-  return false;
+  if (!lower) return false;
+  return !OFF_TOPIC_PATTERNS.some((rx) => rx.test(lower));
 }
 
 function buildUnifiedDiff(file: string, before: string, after: string): string {
@@ -280,8 +275,9 @@ export async function fixAllFindingsInSandbox(session: ScanSession): Promise<{
     const absFile = path.join(session.sandboxPath, finding.file);
     if (!fs.existsSync(absFile)) continue;
     const content = fs.readFileSync(absFile, 'utf8');
-    if (!content.includes(patch.before)) continue;
-    fs.writeFileSync(absFile, content.replace(patch.before, patch.after), 'utf8');
+    const matched = findFlexibleMatch(content, patch.before);
+    if (!matched) continue;
+    fs.writeFileSync(absFile, content.replace(matched, patch.after), 'utf8');
     appliedCount++;
     fixedFiles.add(finding.file);
   }

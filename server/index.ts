@@ -334,14 +334,15 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
-  await ensureSandbox(session);
-  const { prompt, selectedFindingId, autoApproveLowRisk, history } = req.body as {
+  const { prompt, selectedFindingId, autoApproveLowRisk, history, mode, githubToken } = req.body as {
     prompt: string;
     selectedFindingId?: string;
     autoApproveLowRisk?: boolean;
     history?: { role: string; content: string }[];
     mode?: 'chat' | 'fix';
+    githubToken?: string;
   };
+  await ensureSandbox(session, githubToken || '');
 
   const reply = await handleAgentPrompt(session, prompt, selectedFindingId, Boolean(autoApproveLowRisk), Array.isArray(history) ? history : [], mode === 'chat' ? 'chat' : 'fix');
   res.json({ reply, session });
