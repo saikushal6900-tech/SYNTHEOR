@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 
 const apiKey = process.env.GEMINI_API_KEY?.trim();
 const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
+const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
 
 export interface ChatTurn {
   role: string;
@@ -24,6 +25,19 @@ const CHAT_SYSTEM_PROMPT = `You are SYNTEHOR, a sharp, proactive AI software eng
 - Format code snippets in fenced code blocks and use short bullet points for multi-step explanations.
 - Only decline clearly non-technical topics (like weather, recipes, or sports); help freely with all coding, architecture, debugging, security, and GitHub workflows.`;
 
+async function generateWithFallback(contents: string, config?: Record<string, unknown>) {
+  if (!ai) return null;
+  let lastErr: unknown;
+  for (const model of MODELS) {
+    try {
+      return await ai.models.generateContent({ model, contents, config });
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr;
+}
+
 export async function askGemini(
   prompt: string,
   context = '',
@@ -44,28 +58,18 @@ export async function askGemini(
     .filter(Boolean)
     .join('\n\n');
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents: fullPrompt,
-    config: { systemInstruction: CHAT_SYSTEM_PROMPT },
-  });
-
-  return response.text ?? null;
+  const response = await generateWithFallback(fullPrompt, { systemInstruction: CHAT_SYSTEM_PROMPT });
+  return response?.text ?? null;
 }
 
 export async function askGeminiJson<T>(prompt: string, context = ''): Promise<T | null> {
   if (!ai) return null;
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents: context ? `${context}\n\n${prompt}` : prompt,
-    config: {
-      responseMimeType: 'application/json',
-      systemInstruction:
-        'You are a strict static security and code-quality analyzer. Return valid JSON only.',
-    },
+  const response = await generateWithFallback(context ? `${context}\n\n${prompt}` : prompt, {
+    responseMimeType: 'application/json',
+    systemInstruction: 'You are a strict static security and code-quality analyzer. Return valid JSON only.',
   });
   try {
-    return response.text ? (JSON.parse(response.text) as T) : null;
+    return response?.text ? (JSON.parse(response.text) as T) : null;
   } catch {
     return null;
   }
@@ -106,17 +110,13 @@ Return ONLY valid JSON:
     .filter(Boolean)
     .join('\n\n');
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents,
-    config: {
-      responseMimeType: 'application/json',
-      systemInstruction: instruction,
-    },
+  const response = await generateWithFallback(contents, {
+    responseMimeType: 'application/json',
+    systemInstruction: instruction,
   });
 
   try {
-    return response.text ? (JSON.parse(response.text) as AgentActionResult) : null;
+    return response?.text ? (JSON.parse(response.text) as AgentActionResult) : null;
   } catch {
     return null;
   }
@@ -126,13 +126,13 @@ export async function testAi() {
   if (!apiKey || !ai) {
     return { ok: false, reason: "Missing GEMINI_API_KEY in environment variables" };
   }
-  try {
-    const res = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: 'Reply with OK',
-    });
-    return { ok: true, model: 'gemini-3.8-flash', reply: res.text ?? 'OK' };
-  } catch (err) {
-    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  for (const model of MODELS) {
+    try {
+      const res = await ai.models.generateContent({ model, contents: 'Reply with OK' });
+      return { ok: true, model, reply: res.text ?? 'OK' };
+    } catch {
+      // try next fallback model
+    }
   }
+  return { ok: false, reason: "All Gemini fallback models returned an error" };
 }
