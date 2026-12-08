@@ -38,6 +38,7 @@ export function App() {
   activeAgentChatIdRef.current = activeAgentChatId;
   const [modal, setModal] = useState<'help' | 'info' | 'settings' | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [wakingUp, setWakingUp] = useState(false);
   const SETTINGS_KEY = 'syntheor-settings';
 const [settings, setSettings] = useState<AppSettings>(() => {
   try {
@@ -91,6 +92,15 @@ useEffect(() => {
         if (Array.isArray(list) && list.length > 0) setAgentChats(list);
       })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => setWakingUp(true), 3000);
+    fetch('/api/health')
+      .finally(() => {
+        clearTimeout(t);
+        setWakingUp(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -392,6 +402,11 @@ if (!isAuthenticated && !settings.githubToken) {
       />
 
       <main className="flex flex-1 flex-col overflow-hidden">
+        {wakingUp && (
+          <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 text-center text-xs text-amber-200">
+            ⏳ Server is waking up on Render's free tier (up to 60s)...
+          </div>
+        )}
         <div
           key={`${currentPage}-${activeSessionId ?? 'none'}`}
           className="animate-page-enter flex flex-1 flex-col overflow-hidden"

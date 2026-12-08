@@ -122,6 +122,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
   const [rightTab, setRightTab] = useState<'findings' | 'file' | 'audit'>('findings');
   const [fileContent, setFileContent] = useState<string>('');
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const selectedFinding = session?.findings.find((f) => f.id === selectedFindingId);
 
@@ -155,6 +156,11 @@ export const AgentPage: React.FC<AgentPageProps> = ({
   async function sendPrompt(promptText: string, overrideFindingId?: string) {
     const trimmed = promptText.trim();
     if (!trimmed || busy) return;
+    if (trimmed === '/clear') {
+      setInput('');
+      onNewChat();
+      return;
+    }
 
     const userMsg: AgentMessage = {
       id: `u-${Date.now()}`,
@@ -183,17 +189,37 @@ export const AgentPage: React.FC<AgentPageProps> = ({
         if (data.session) onSessionUpdate(data.session);
         if (data.reply) setMessages((prev) => [...prev, data.reply]);
       } else {
-        const res = await fetch('/api/agent/chat', {
+        const ctrl = new AbortController();
+        abortRef.current = ctrl;
+        const streamId = `a-${Date.now()}`;
+        setMessages((prev) => [...prev, { id: streamId, role: 'assistant', content: '', timestamp: new Date().toISOString() }]);
+        const res = await fetch('/api/agent/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            prompt: trimmed,
-            mode: agentMode,
-            history: messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
-          }),
+          signal: ctrl.signal,
+          body: JSON.stringify({ prompt: trimmed }),
         });
-        const data = await res.json();
-        if (data.reply) setMessages((prev) => [...prev, data.reply]);
+        const reader = res.body?.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (reader) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            try {
+              const evt = JSON.parse(line.slice(6)) as { token?: string; error?: string };
+              if (evt.token) {
+                setMessages((prev) => prev.map((m) => (m.id === streamId ? { ...m, content: m.content + evt.token } : m)));
+              } else if (evt.error) {
+                setMessages((prev) => prev.map((m) => (m.id === streamId ? { ...m, content: `⚠️ ${evt.error}` } : m)));
+              }
+            } catch {}
+          }
+        }
       }
     } finally {
       setBusy(false);
@@ -646,14 +672,24 @@ export const AgentPage: React.FC<AgentPageProps> = ({
               placeholder="Ask about errors, request a fix, or push a PR (code-related only)..."
               className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-teal-500/50 focus:outline-none"
             />
-            <button
-              type="submit"
-              disabled={busy || !input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2.5 text-xs font-medium text-zinc-950 hover:bg-teal-400 disabled:opacity-40 transition cursor-pointer"
-            >
-              <Send className="h-3.5 w-3.5" />
-              Send
-            </button>
+            {busy ? (
+              <button
+                type="button"
+                onClick={() => abortRef.current?.abort()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25 transition cursor-pointer"
+              >
+                Stop
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-500 px-4 py-2.5 text-xs font-medium text-zinc-950 hover:bg-teal-400 disabled:opacity-40 transition cursor-pointer"
+              >
+                <Send className="h-3.5 w-3.5" />
+                Send
+              </button>
+            )}
           </form>
         </div>
       </div>
