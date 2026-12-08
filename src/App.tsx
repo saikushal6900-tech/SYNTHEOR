@@ -39,6 +39,7 @@ export function App() {
   const [modal, setModal] = useState<'help' | 'info' | 'settings' | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [wakingUp, setWakingUp] = useState(false);
+  const [githubRepos, setGithubRepos] = useState<{ full_name: string; default_branch: string; private: boolean; language: string | null }[]>([]);
   const SETTINGS_KEY = 'syntheor-settings';
 const [settings, setSettings] = useState<AppSettings>(() => {
   try {
@@ -102,6 +103,19 @@ useEffect(() => {
         setWakingUp(false);
       });
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated && !settings.githubToken) return;
+    fetch('/api/github/repos', {
+      credentials: 'include',
+      headers: settings.githubToken ? { Authorization: `Bearer ${settings.githubToken}` } : {},
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list) => {
+        if (Array.isArray(list)) setGithubRepos(list);
+      })
+      .catch(() => {});
+  }, [isAuthenticated, settings.githubToken]);
 
   useEffect(() => {
     fetch('/api/auth/me', { credentials: 'include' })
@@ -394,6 +408,8 @@ if (!isAuthenticated && !settings.githubToken) {
         activeAgentChatId={activeAgentChatId}
         onSelectAgentChat={handleSelectAgentChat}
         onDeleteAgentChat={handleDeleteAgentChat}
+        githubRepos={githubRepos}
+        onSelectGithubRepo={(repo, br) => handleStartScan(repo, br)}
         userName={settings.userName}
         avatarUrl={settings.avatarUrl}
         onOpenHelp={() => setModal('help')}

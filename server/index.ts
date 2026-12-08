@@ -143,7 +143,8 @@ app.get('/api/auth/me', async (req, res) => {
 });
 
 app.get('/api/github/repos', async (req, res) => {
-  const token = getAuthToken(req);
+  const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const token = getAuthToken(req) || bearer;
   if (!token) return res.status(401).json({ error: 'Not authenticated' });
   try {
     const ghRes = await fetch(
