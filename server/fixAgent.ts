@@ -494,11 +494,23 @@ export async function handleAgentPrompt(
 
     if (aiTurn.action === 'patch' && aiTurn.patch?.file && aiTurn.patch?.before && aiTurn.patch?.after) {
       const absFile = path.join(session.sandboxPath, aiTurn.patch.file);
-      const existsAndMatches =
-        fs.existsSync(absFile) &&
-        fs.readFileSync(absFile, 'utf8').includes(aiTurn.patch.before);
+      let matchedBefore = aiTurn.patch.before;
+      let existsAndMatches = false;
+      if (fs.existsSync(absFile)) {
+        const rawFile = fs.readFileSync(absFile, 'utf8');
+        if (rawFile.includes(matchedBefore)) {
+          existsAndMatches = true;
+        } else {
+          const trimmed = matchedBefore.trim();
+          if (trimmed && rawFile.includes(trimmed)) {
+            matchedBefore = trimmed;
+            existsAndMatches = true;
+          }
+        }
+      }
 
-      if (existsAndMatches && aiTurn.patch.before !== aiTurn.patch.after) {
+      if (existsAndMatches && matchedBefore !== aiTurn.patch.after) {
+        aiTurn.patch.before = matchedBefore;
         const unified = buildUnifiedDiff(aiTurn.patch.file, aiTurn.patch.before, aiTurn.patch.after);
         return {
           id: uuid(),

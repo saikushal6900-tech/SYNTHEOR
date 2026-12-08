@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { askGemini } from './gemini.js';
+import { askGemini, testAi } from './gemini.js';
 import {
   saveSessionToDb,
   loadSessionsFromDb,
@@ -292,7 +292,16 @@ app.post('/api/agent/chat', async (req, res) => {
       });
     }
   } catch (err) {
-    console.error('Gemini error, falling back to rules:', err);
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('Gemini error:', msg);
+    return res.json({
+      reply: {
+        id: uuid(),
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        content: `⚠️ Gemini API error: ${msg}`,
+      },
+    });
   }
 
 
@@ -587,6 +596,10 @@ app.delete('/api/chats/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
+
+app.get('/api/ai-check', async (_req, res) => {
+  res.json(await testAi());
+});
 
 app.get('/api/db-check', async (_req, res) => {
   res.json(await testDb());

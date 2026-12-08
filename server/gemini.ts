@@ -121,3 +121,18 @@ Return ONLY valid JSON:
     return null;
   }
 }
+
+export async function testAi() {
+  if (!apiKey || !ai) {
+    return { ok: false, reason: "Missing GEMINI_API_KEY in environment variables" };
+  }
+  try {
+    const res = await ai.models.generateContent({
+      model: 'gemini-3.8-flash',
+      contents: 'Reply with OK',
+    });
+    return { ok: true, model: 'gemini-3.8-flash', reply: res.text ?? 'OK' };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+}
