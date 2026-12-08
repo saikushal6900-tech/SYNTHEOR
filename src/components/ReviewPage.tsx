@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, GitBranch, Github } from 'lucide-react';
+import { ArrowRight, GitBranch, Github, Lock, Search } from 'lucide-react';
 import { AsciiHorizon } from './AsciiHorizon';
 import { CloneLoadingView } from './CloneLoadingView';
 
@@ -10,15 +10,23 @@ interface ReviewPageProps {
   onStartScan: (repoInput: string, branch: string) => void;
 }
 
+interface GitHubRepoItem {
+  full_name: string;
+  default_branch: string;
+  private: boolean;
+  language: string | null;
+}
+
 export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, githubToken, onStartScan }) => {
   const [repoInput, setRepoInput] = useState('');
   const [branch, setBranch] = useState('main');
+  const [repoFilter, setRepoFilter] = useState('');
+  const [myRepos, setMyRepos] = useState<GitHubRepoItem[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
-  const [myRepos, setMyRepos] = useState<{ full_name: string; default_branch: string }[]>([]);
 
   useEffect(() => {
     if (!githubToken) return;
-    fetch('https://api.github.com/user/repos?sort=updated&per_page=20', {
+    fetch('https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member', {
       headers: { Authorization: `Bearer ${githubToken}` },
     })
       .then((r) => (r.ok ? r.json() : []))
@@ -27,6 +35,10 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, g
       })
       .catch(() => {});
   }, [githubToken]);
+
+  const filteredRepos = myRepos.filter((r) =>
+    r.full_name.toLowerCase().includes(repoFilter.toLowerCase())
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,9 +62,7 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, g
   if (isScanning) {
     return (
       <div className="animate-page-enter relative flex flex-1 flex-col overflow-hidden bg-[#09090b]">
-        {/* ASCII fills the full background */}
         <AsciiHorizon />
-        {/* Loading card sits on top, fully opaque, z-indexed above canvas */}
         <div className="relative z-10 flex flex-1 items-center justify-center p-6">
           <CloneLoadingView repoInput={repoInput} branch={branch} />
         </div>
@@ -61,14 +71,14 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, g
   }
 
   return (
-    <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden bg-[#09090b] px-6 pb-28">
-      <div className="relative z-10 w-full max-w-2xl space-y-8">
+    <div className="relative flex flex-1 flex-col items-center justify-center overflow-y-auto bg-[#09090b] px-6 py-10">
+      <div className="relative z-10 w-full max-w-2xl space-y-6">
         <div className="text-center space-y-2">
           <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-zinc-100">
             Review a Repository
           </h1>
           <p className="text-sm text-zinc-400">
-            Ingest any public GitHub repository, normalize findings to SARIF, and remediate with the Fix Agent.
+            Pick any connected GitHub repository below or paste a URL to scan and fix with Gemini AI.
           </p>
         </div>
 
@@ -87,29 +97,6 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, g
             </label>
             <span className="text-[11px] font-mono text-zinc-500">SARIF 2.1.0</span>
           </div>
-
-          {myRepos.length > 0 && (
-            <select
-              value=""
-              onChange={(e) => {
-                const chosen = myRepos.find((r) => r.full_name === e.target.value);
-                if (chosen) {
-                  setRepoInput(chosen.full_name);
-                  setBranch(chosen.default_branch || 'main');
-                }
-              }}
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-4 py-2.5 text-xs font-mono text-zinc-300 focus:border-teal-500/60 focus:outline-none"
-            >
-              <option value="" disabled>
-                Pick one of your GitHub repositories...
-              </option>
-              {myRepos.map((r) => (
-                <option key={r.full_name} value={r.full_name}>
-                  {r.full_name} ({r.default_branch})
-                </option>
-              ))}
-            </select>
-          )}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <input
@@ -141,16 +128,71 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, g
             </button>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-xs text-zinc-500">* Supports public & private GitHub repositories</span>
-          </div>
-
           {scanError && (
             <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
               {scanError}
             </div>
           )}
         </form>
+
+        {/* Connected GitHub Repositories */}
+        {myRepos.length > 0 && (
+          <div className="rounded-2xl border border-zinc-800/90 bg-[#0d1214]/95 p-5 shadow-2xl shadow-black/60 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-zinc-300">
+                Connected GitHub Repositories ({myRepos.length})
+              </span>
+              <div className="relative w-full sm:w-56">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-zinc-500" />
+                <input
+                  type="text"
+                  value={repoFilter}
+                  onChange={(e) => setRepoFilter(e.target.value)}
+                  placeholder="Filter your repos..."
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-3 text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-teal-500/50 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="max-h-64 overflow-y-auto divide-y divide-zinc-800/70 pr-1">
+              {filteredRepos.map((r) => (
+                <div
+                  key={r.full_name}
+                  className="flex items-center justify-between gap-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-mono text-xs font-medium text-zinc-100">
+                        {r.full_name}
+                      </span>
+                      {r.private && (
+                        <span className="inline-flex items-center gap-1 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-amber-300">
+                          <Lock className="h-2.5 w-2.5" />
+                          Private
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono text-zinc-500">
+                      {r.default_branch}{r.language ? ` · ${r.language}` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRepoInput(r.full_name);
+                      setBranch(r.default_branch || 'main');
+                      onStartScan(r.full_name, r.default_branch || 'main');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/40 bg-teal-500/15 px-3 py-1.5 text-xs font-medium text-teal-300 hover:bg-teal-500/25 transition shrink-0 cursor-pointer"
+                  >
+                    Review
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <AsciiHorizon />
