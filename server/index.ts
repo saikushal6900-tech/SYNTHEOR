@@ -476,6 +476,10 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
 });
 
 app.get('/api/auth/github', (req, res) => {
+  const appSlug = process.env.GITHUB_APP_SLUG?.trim();
+  if (appSlug) {
+    return res.redirect(`https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new`);
+  }
   const clientId = process.env.GITHUB_CLIENT_ID;
   if (!clientId) return res.status(500).send('GITHUB_CLIENT_ID is not configured.');
   const redirectUri = `${req.protocol}://${req.get('host')}/api/auth/github/callback`;
