@@ -164,10 +164,11 @@ app.post('/api/scan', async (req, res) => {
   res.json(session);
 });
 
-async function ensureSandbox(session: ScanSession): Promise<void> {
+async function ensureSandbox(session: ScanSession, githubToken = ''): Promise<void> {
   if (fs.existsSync(session.sandboxPath)) return;
   fs.mkdirSync(session.sandboxPath, { recursive: true });
-  const cloneUrl = `https://github.com/${session.repoName}.git`;
+  const tok = githubToken.trim();
+  const cloneUrl = tok ? `https://x-access-token:${tok}@github.com/${session.repoName}.git` : `https://github.com/${session.repoName}.git`;
   try {
     await execFileAsync(
       'git',
@@ -351,11 +352,14 @@ app.post('/api/sessions/:id/agent/apply', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
-  await ensureSandbox(session);
-  const { file, before, after } = req.body as { file: string; before: string; after: string };
+  const { file, before, after, findingId, githubToken } = req.body as { file: string; before: string; after: string; findingId?: string; githubToken?: string };
+  await ensureSandbox(session, githubToken || '');
   const applyRes = applyPatchInSandbox(session, file, before, after);
   if (!applyRes.ok) {
     return res.status(400).json({ error: applyRes.message });
+  }
+  if (findingId) {
+    session.findings = session.findings.map((f) => (f.id === findingId ? { ...f, fixed: true } : f));
   }
   const rescan = await rescanSessionSandbox(session);
   await saveSessionToDb(session, sessionOwners.get(session.id) || '');
@@ -430,13 +434,13 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
   const session = sessions.get(req.params.id);
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
-  await ensureSandbox(session);
   const { githubToken, commitMessage, branchName: customBranch } = (req.body || {}) as {
     githubToken?: string;
     commitMessage?: string;
     branchName?: string;
   };
 
+  await ensureSandbox(session, githubToken || '');
   const branchName = (customBranch && customBranch.trim()) || session.branch || 'main';
   let msg = (commitMessage && commitMessage.trim()) || '';
   if (!msg) {
@@ -471,19 +475,33 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
 
   // Simplified push: directly push to target branch (e.g., main) without creating a PR
   if (token && session.sourceMode === 'github') {
+    const authedRemote = `https://x-access-token:${token}@github.com/${session.repoName}.git`;
     try {
-      const authedRemote = `https://x-access-token:${token}@github.com/${session.repoName}.git`;
       execSync(`git push -u "${authedRemote}" "HEAD:${branchName}"`, {
         cwd: session.sandboxPath,
         stdio: 'pipe',
       });
       pushed = true;
       pushNote = `✅ Pushed changes to \`${branchName}\` on GitHub: https://github.com/${session.repoName}/tree/${branchName}`;
-    } catch (err) {
-      const raw = err instanceof Error ? err.message : 'Git push failed';
-      const safeMsg = token ? raw.split(token).join('***') : raw;
-      pushNote = `Could not push directly to ${session.repoName} (${safeMsg.slice(0, 140)}). Ensure your GitHub token has write access to this repo.`;
+    } catch {
+      const fallbackBranch = `syntheor/fix-${session.id.slice(0, 6)}`;
+      try {
+        execSync(`git push -u "${authedRemote}" "HEAD:${fallbackBranch}"`, {
+          cwd: session.sandboxPath,
+          stdio: 'pipe',
+        });
+        pushed = true;
+        pushNote = `✅ Pushed fix branch \`${fallbackBranch}\` to GitHub: https://github.com/${session.repoName}/tree/${fallbackBranch}`;
+      } catch (err2) {
+        const raw = err2 instanceof Error ? err2.message : 'Git push failed';
+        const safeMsg = token ? raw.split(token).join('***') : raw;
+        pushNote = `Could not push to ${session.repoName} (${safeMsg.slice(0, 140)}). Ensure your GitHub account has write access to this repo.`;
+      }
     }
+  } else if (!token) {
+    pushNote = 'Sign in with GitHub first so SYNTHEOR has permission to push to your repository.';
+  } else {
+    pushNote = 'Cannot push: this session used the offline sample repo instead of a live GitHub clone.';
   }
 
   session.auditLog.unshift({

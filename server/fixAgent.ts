@@ -194,6 +194,31 @@ export function ensureGitIdentity(sandboxPath: string) {
   }
 }
 
+function findFlexibleMatch(fileContent: string, snippet: string): string | null {
+  if (!snippet) return null;
+  if (fileContent.includes(snippet)) return snippet;
+  const trimmed = snippet.trim();
+  if (trimmed && fileContent.includes(trimmed)) return trimmed;
+
+  const fileLines = fileContent.split('\n');
+  const snipLines = trimmed.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (snipLines.length === 0) return null;
+
+  for (let i = 0; i <= fileLines.length - snipLines.length; i++) {
+    let matched = true;
+    for (let j = 0; j < snipLines.length; j++) {
+      if (fileLines[i + j].trim() !== snipLines[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      return fileLines.slice(i, i + snipLines.length).join('\n');
+    }
+  }
+  return null;
+}
+
 export function applyPatchInSandbox(
   session: ScanSession,
   file: string,
@@ -205,10 +230,11 @@ export function applyPatchInSandbox(
     return { ok: false, message: `File not found in sandbox: ${file}` };
   }
   const content = fs.readFileSync(absFile, 'utf8');
-  if (!content.includes(before)) {
+  const matched = findFlexibleMatch(content, before);
+  if (!matched) {
     return { ok: false, message: `Target snippet not found in ${file}; file may have already been modified.` };
   }
-  const updated = content.replace(before, after);
+  const updated = content.replace(matched, after);
   fs.writeFileSync(absFile, updated, 'utf8');
 
   // Create a sandbox git commit for undoability & clean history
@@ -501,14 +527,10 @@ export async function handleAgentPrompt(
       let existsAndMatches = false;
       if (fs.existsSync(absFile)) {
         const rawFile = fs.readFileSync(absFile, 'utf8');
-        if (rawFile.includes(matchedBefore)) {
+        const flex = findFlexibleMatch(rawFile, matchedBefore);
+        if (flex) {
+          matchedBefore = flex;
           existsAndMatches = true;
-        } else {
-          const trimmed = matchedBefore.trim();
-          if (trimmed && rawFile.includes(trimmed)) {
-            matchedBefore = trimmed;
-            existsAndMatches = true;
-          }
         }
       }
 

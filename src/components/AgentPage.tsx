@@ -211,6 +211,8 @@ export const AgentPage: React.FC<AgentPageProps> = ({
           file: diff.file,
           before: diff.before,
           after: diff.after,
+          findingId: diff.findingId,
+          githubToken,
         }),
       });
       const data = await res.json();
