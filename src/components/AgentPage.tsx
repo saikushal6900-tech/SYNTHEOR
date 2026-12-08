@@ -118,6 +118,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [agentMode, setAgentMode] = useState<'chat' | 'fix'>('fix');
+  const [provider, setProvider] = useState<'auto' | 'gemini' | 'groq' | 'openrouter'>('auto');
   const [showRepoMenu, setShowRepoMenu] = useState(false);
   const [rightTab, setRightTab] = useState<'findings' | 'file' | 'audit'>('findings');
   const [fileContent, setFileContent] = useState<string>('');
@@ -182,6 +183,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
             selectedFindingId: overrideFindingId ?? selectedFindingId,
             autoApproveLowRisk,
             mode: overrideFindingId ? 'fix' : agentMode,
+            preferredProvider: provider === 'auto' ? undefined : provider,
             history: messages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
           }),
         });
@@ -197,7 +199,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: ctrl.signal,
-          body: JSON.stringify({ prompt: trimmed }),
+          body: JSON.stringify({ prompt: trimmed, preferredProvider: provider === 'auto' ? undefined : provider }),
         });
         const reader = res.body?.getReader();
         const decoder = new TextDecoder();
@@ -458,10 +460,17 @@ export const AgentPage: React.FC<AgentPageProps> = ({
               </div>
 
               <div className="flex items-center gap-2.5">
-                <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px] text-zinc-400">
-                  SYNTEHOR Agent
-                  <ChevronDown className="h-3 w-3 text-zinc-500" />
-                </span>
+                <select
+                  aria-label="Select LLM provider"
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value as typeof provider)}
+                  className="rounded-lg border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-300 focus:border-teal-500/50 focus:outline-none"
+                >
+                  <option value="auto">Auto (Free Fallback)</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="groq">Groq</option>
+                  <option value="openrouter">OpenRouter</option>
+                </select>
                 <button
                   type="submit"
                   disabled={busy || !input.trim()}
@@ -568,6 +577,18 @@ export const AgentPage: React.FC<AgentPageProps> = ({
                 )}
 
                 <FormattedContent text={m.content} />
+                {m.role === 'user' && !busy && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInput(m.content);
+                      setMessages((prev) => prev.slice(0, msgIdx));
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] font-mono text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                )}
                 {m.role === 'assistant' && !busy && !m.diff && msgIdx === messages.length - 1 && (
                   <button
                     type="button"

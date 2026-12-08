@@ -302,7 +302,7 @@ app.get('/api/sessions/:id/file', async (req, res) => {
 });
 
 app.post('/api/agent/stream', async (req, res) => {
-  const { prompt } = req.body as { prompt?: string };
+  const { prompt, preferredProvider } = req.body as { prompt?: string; preferredProvider?: 'gemini' | 'groq' | 'openrouter' };
   if (!prompt?.trim()) return res.status(400).json({ error: 'Prompt required' });
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -311,6 +311,7 @@ app.post('/api/agent/stream', async (req, res) => {
     await streamChatTokens({
       system: SYSTEM_PROMPTS.chat,
       prompt: prompt.trim(),
+      preferredProvider,
       onToken: (token) => res.write(`data: ${JSON.stringify({ token })}\n\n`),
     });
     res.write('data: {"done":true}\n\n');
@@ -346,12 +347,13 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
   if (!session) return res.status(404).json({ error: 'Session not found' });
   await ensureSandboxFromApi(session, getAuthToken(req));
 
-  const { prompt, selectedFindingId, autoApproveLowRisk, history, mode } = req.body as {
+  const { prompt, selectedFindingId, autoApproveLowRisk, history, mode, preferredProvider } = req.body as {
     prompt: string;
     selectedFindingId?: string;
     autoApproveLowRisk?: boolean;
     history?: { role: string; content: string }[];
     mode?: 'chat' | 'fix';
+    preferredProvider?: 'gemini' | 'groq' | 'openrouter';
   };
   if (prompt.trim() === '/test') {
     const { executeReadOnlyTool } = await import('./agentTools.js');
@@ -361,7 +363,7 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
   if (mode !== 'chat' && !prompt.toLowerCase().includes('undo') && !prompt.toLowerCase().includes('fix all') && !prompt.toLowerCase().includes('push')) {
     try {
       const loopReply = await runAutonomousAgentLoop({
-        session, prompt, history: Array.isArray(history) ? history : [], selectedFindingId,
+        session, prompt, history: Array.isArray(history) ? history : [], selectedFindingId, preferredProvider,
       });
       return res.json({ reply: loopReply, session });
     } catch {}
