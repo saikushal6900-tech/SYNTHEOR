@@ -128,6 +128,10 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, g
             </button>
           </div>
 
+          <p className="text-[11px] text-zinc-500">
+            Supports public &amp; private GitHub repos. Selected code snippets are analyzed by third-party LLMs (Gemini/Groq).
+          </p>
+
           {scanError && (
             <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
               {scanError}

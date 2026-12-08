@@ -531,7 +531,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
 
         {/* Messages */}
         <div className="relative z-10 flex-1 overflow-y-auto p-5 space-y-4">
-          {messages.map((m) => (
+          {messages.map((m, msgIdx) => (
             <div
               key={m.id}
               className={`flex gap-3 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
@@ -568,6 +568,21 @@ export const AgentPage: React.FC<AgentPageProps> = ({
                 )}
 
                 <FormattedContent text={m.content} />
+                {m.role === 'assistant' && !busy && !m.diff && msgIdx === messages.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prevUser = [...messages].reverse().find((x) => x.role === 'user');
+                      if (prevUser) {
+                        setMessages((prev) => prev.slice(0, -1));
+                        sendPrompt(prevUser.content);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] font-mono text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 transition cursor-pointer"
+                  >
+                    ↻ Regenerate
+                  </button>
+                )}
 
                 {m.diff && (
                   <div className="rounded-xl border border-zinc-800 bg-[#09090b] overflow-hidden">
