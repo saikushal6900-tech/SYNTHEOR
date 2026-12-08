@@ -33,7 +33,7 @@ import {
 const app = express();
 app.set('trust proxy', 1);
 
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '[https://syntheor.onrender.com](https://syntheor.onrender.com),http://localhost:5173,http://localhost:3001')
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://syntheor.onrender.com,http://localhost:5173,http://localhost:3001')
   .split(',')
   .map((o) => o.trim());
 
@@ -87,10 +87,10 @@ function parseGithubRepoStrict(raw: string): { owner: string; repoName: string }
   try {
     parsed = new URL(cleaned);
   } catch {
-    throw new Error('Invalid repository URL. Use [https://github.com/owner/repo](https://github.com/owner/repo) or owner/repo.');
+    throw new Error('Invalid repository URL. Use https://github.com/owner/repo or owner/repo.');
   }
   if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'github.com') {
-    throw new Error('Only [https://github.com](https://github.com) repositories are allowed.');
+    throw new Error('Only https://github.com repositories are allowed.');
   }
   const parts = parsed.pathname.split('/').filter(Boolean);
   if (parts.length < 2 || !/^[A-Za-z0-9_.-]+$/.test(parts[0]) || !/^[A-Za-z0-9_.-]+$/.test(parts[1])) {
@@ -131,7 +131,7 @@ app.get('/api/auth/me', async (req, res) => {
   const token = getAuthToken(req);
   if (!token) return res.json({ authenticated: false });
   try {
-    const ghRes = await fetch('[https://api.github.com/user](https://api.github.com/user)', {
+    const ghRes = await fetch('https://api.github.com/user', {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'SYNTEHOR-Agent' },
     });
     if (!ghRes.ok) return res.json({ authenticated: false });
@@ -147,7 +147,7 @@ app.get('/api/github/repos', async (req, res) => {
   if (!token) return res.status(401).json({ error: 'Not authenticated' });
   try {
     const ghRes = await fetch(
-      '[https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member](https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member)',
+      'https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member',
       { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'SYNTEHOR-Agent' } }
     );
     if (!ghRes.ok) return res.status(ghRes.status).json([]);
@@ -161,7 +161,7 @@ app.post('/api/github/verify', async (req, res) => {
   const { token } = req.body as { token?: string };
   if (!token?.trim()) return res.status(400).json({ ok: false, error: 'GitHub token is required.' });
   try {
-    const ghRes = await fetch('[https://api.github.com/user](https://api.github.com/user)', {
+    const ghRes = await fetch('https://api.github.com/user', {
       headers: { Authorization: `Bearer ${token.trim()}`, Accept: 'application/vnd.github+json', 'User-Agent': 'SYNTEHOR-Agent' },
     });
     const data = (await ghRes.json()) as { id?: number; login?: string; name?: string; avatar_url?: string; message?: string };
@@ -478,7 +478,7 @@ app.get('/api/auth/github', (req, res) => {
   const clientId = process.env.GITHUB_CLIENT_ID;
   if (!clientId) return res.status(500).send('GITHUB_CLIENT_ID is not configured.');
   const redirectUri = `${req.protocol}://${req.get('host')}/api/auth/github/callback`;
-  const url = new URL('[https://github.com/login/oauth/authorize](https://github.com/login/oauth/authorize)');
+  const url = new URL('https://github.com/login/oauth/authorize');
   url.searchParams.set('client_id', clientId);
   url.searchParams.set('redirect_uri', redirectUri);
   url.searchParams.set('scope', 'repo');
@@ -492,7 +492,7 @@ app.get('/api/auth/github/callback', async (req, res) => {
   if (!code || !clientId || !clientSecret) return res.redirect('/#github_error=missing_code');
 
   try {
-    const tokenRes = await fetch('[https://github.com/login/oauth/access_token](https://github.com/login/oauth/access_token)', {
+    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code }),
@@ -500,7 +500,7 @@ app.get('/api/auth/github/callback', async (req, res) => {
     const data = (await tokenRes.json()) as { access_token?: string };
     if (!data.access_token) return res.redirect('/#github_error=oauth_failed');
 
-    const ghUserRes = await fetch('[https://api.github.com/user](https://api.github.com/user)', {
+    const ghUserRes = await fetch('https://api.github.com/user', {
       headers: { Authorization: `Bearer ${data.access_token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'SYNTEHOR-Agent' },
     });
     if (ghUserRes.ok) {

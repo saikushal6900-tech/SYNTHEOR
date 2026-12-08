@@ -40,7 +40,7 @@ function extractJson<T>(raw: string | undefined): T | null {
 
 async function callGroqFallback(systemInstruction: string, prompt: string, jsonMode = false): Promise<string | null> {
   if (!groqKey) return null;
-  const res = await fetch('[https://api.groq.com/openai/v1/chat/completions](https://api.groq.com/openai/v1/chat/completions)', {
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${groqKey}`,

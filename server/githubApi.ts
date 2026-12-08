@@ -27,7 +27,7 @@ export async function fetchRepoFilesViaApi(
   maxFiles = 60
 ): Promise<{ files: { path: string; content: string }[]; rateLimited: boolean }> {
   const treeRes = await fetch(
-    `[https://api.github.com/repos/$](https://api.github.com/repos/$){owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
     { headers: ghHeaders(token) }
   );
   if (treeRes.status === 403 || treeRes.status === 429) {
@@ -47,7 +47,7 @@ export async function fetchRepoFilesViaApi(
   const files: { path: string; content: string }[] = [];
   for (const item of candidates) {
     const fileRes = await fetch(
-      `[https://api.github.com/repos/$](https://api.github.com/repos/$){owner}/${repo}/contents/${item.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`,
+      `https://api.github.com/repos/${owner}/${repo}/contents/${item.path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(branch)}`,
       { headers: ghHeaders(token) }
     );
     if (!fileRes.ok) continue;
@@ -77,13 +77,13 @@ export async function createBranchCommitAndPr(params: {
   const newBranch = `syntheor/fix-${Date.now()}`;
 
   const refRes = await fetch(
-    `[https://api.github.com/repos/$](https://api.github.com/repos/$){owner}/${repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
+    `https://api.github.com/repos/${owner}/${repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
     { headers }
   );
   if (!refRes.ok) throw new Error(`Could not read base branch ${baseBranch} (${refRes.status})`);
   const refData = (await refRes.json()) as { object: { sha: string } };
 
-  const createRefRes = await fetch(`[https://api.github.com/repos/$](https://api.github.com/repos/$){owner}/${repo}/git/refs`, {
+  const createRefRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/refs`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ ref: `refs/heads/${newBranch}`, sha: refData.object.sha }),
@@ -93,11 +93,11 @@ export async function createBranchCommitAndPr(params: {
   for (const ch of changes) {
     const encodedPath = ch.path.split('/').map(encodeURIComponent).join('/');
     const existingRes = await fetch(
-      `[https://api.github.com/repos/$](https://api.github.com/repos/$){owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(newBranch)}`,
+      `https://api.github.com/repos/${owner}/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(newBranch)}`,
       { headers }
     );
     const existing = existingRes.ok ? ((await existingRes.json()) as { sha?: string }) : {};
-    const putRes = await fetch(`[https://api.github.com/repos/$](https://api.github.com/repos/$){owner}/${repo}/contents/${encodedPath}`, {
+    const putRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodedPath}`, {
       method: 'PUT',
       headers,
       body: JSON.stringify({
@@ -110,7 +110,7 @@ export async function createBranchCommitAndPr(params: {
     if (!putRes.ok) throw new Error(`Failed to commit ${ch.path} (${putRes.status})`);
   }
 
-  const prRes = await fetch(`[https://api.github.com/repos/$](https://api.github.com/repos/$){owner}/${repo}/pulls`, {
+  const prRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ title: prTitle, body: prBody, head: newBranch, base: baseBranch }),

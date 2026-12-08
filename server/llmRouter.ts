@@ -104,10 +104,10 @@ export async function generateTextWithFallback(params: {
   }
   if (groqKey) {
     const model = tier === 'strong' ? 'llama-3.3-70b-versatile' : 'llama-3.1-8b-instant';
-    candidates.push({ provider: 'groq', run: () => callOpenAiCompat('[https://api.groq.com/openai/v1/chat/completions](https://api.groq.com/openai/v1/chat/completions)', groqKey, model, params.system, params.prompt, jsonMode) });
+    candidates.push({ provider: 'groq', run: () => callOpenAiCompat('https://api.groq.com/openai/v1/chat/completions', groqKey, model, params.system, params.prompt, jsonMode) });
   }
   if (openRouterKey) {
-    candidates.push({ provider: 'openrouter', run: () => callOpenAiCompat('[https://openrouter.ai/api/v1/chat/completions](https://openrouter.ai/api/v1/chat/completions)', openRouterKey, 'meta-llama/llama-3.3-70b-instruct:free', params.system, params.prompt, jsonMode) });
+    candidates.push({ provider: 'openrouter', run: () => callOpenAiCompat('https://openrouter.ai/api/v1/chat/completions', openRouterKey, 'meta-llama/llama-3.3-70b-instruct:free', params.system, params.prompt, jsonMode) });
   }
   if (params.preferredProvider) {
     candidates.sort((a, b) => (a.provider === params.preferredProvider ? -1 : b.provider === params.preferredProvider ? 1 : 0));
