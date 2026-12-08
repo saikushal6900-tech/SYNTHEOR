@@ -5,7 +5,7 @@ import { v4 as uuid } from 'uuid';
 import type { AgentMessage, AuditLogEntry, Finding, ScanSession } from '../src/types/index.js';
 import { runAllAnalyzers, toSarifReport } from './analyzers.js';
 import { walkRepoFiles } from './stackDetector.js';
-import { askGemini, type ChatTurn } from './gemini.js';
+import { askGemini, runGeminiAgentTurn, type ChatTurn } from './gemini.js';
 
 const OFF_TOPIC_PATTERNS = [
   /\b(weather|recipe|joke|movie|cricket|football|stock price|horoscope|love advice|song lyrics)\b/i,
@@ -336,6 +336,48 @@ export function undoLastSandboxChange(session: ScanSession): { ok: boolean; mess
   }
 }
 
+function buildRepoContext(session: ScanSession, prompt: string, selectedFindingId?: string): string {
+  const active = session.findings.filter((f) => !f.fixed);
+  const target = selectedFindingId ? active.find((f) => f.id === selectedFindingId) : undefined;
+  const lower = prompt.toLowerCase();
+
+  // Pick up to 3 relevant files to read in full/truncated form
+  const filesToRead = new Set<string>();
+  if (target?.file) filesToRead.add(target.file);
+  for (const rel of session.fileTree) {
+    const base = path.basename(rel).toLowerCase();
+    if (lower.includes(rel.toLowerCase()) || lower.includes(base)) {
+      filesToRead.add(rel);
+    }
+    if (filesToRead.size >= 3) break;
+  }
+  if (filesToRead.size === 0 && active[0]?.file) filesToRead.add(active[0].file);
+  if (filesToRead.size < 2 && session.fileTree.includes('package.json')) filesToRead.add('package.json');
+
+  const fileSnippets = Array.from(filesToRead)
+    .map((rel) => {
+      try {
+        const content = fs.readFileSync(path.join(session.sandboxPath, rel), 'utf8');
+        const lines = content.split('\n').slice(0, 140).join('\n');
+        return `--- FILE: ${rel} ---\n${lines}`;
+      } catch {
+        return '';
+      }
+    })
+    .filter(Boolean)
+    .join('\n\n');
+
+  return [
+    `Repository: ${session.repoName} (branch: ${session.branch})`,
+    `Languages: ${session.languages.map((l) => l.name).join(', ') || 'unknown'}`,
+    `Stacks: ${session.stacks.map((s) => `${s.category}: ${s.items.join(', ')}`).join(' | ') || 'none'}`,
+    `File Tree (${session.fileTree.length} files):\n${session.fileTree.slice(0, 50).join(', ')}`,
+    `Active Findings (${active.length}):\n${active.slice(0, 10).map((f) => `- [${f.severity.toUpperCase()}] ${f.title} at ${f.file}:${f.line} (${f.ruleId})`).join('\n') || 'None'}`,
+    target ? `Selected Finding: ${target.title} at ${target.file}:${target.line} — ${target.plainExplanation}` : '',
+    fileSnippets ? `Relevant File Contents:\n${fileSnippets}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
 export async function handleAgentPrompt(
   session: ScanSession,
   prompt: string,
@@ -370,71 +412,6 @@ export async function handleAgentPrompt(
         ? `✅ ${undoRes.message} I also re-ran the scanners to refresh your findings list.`
         : `⚠️ ${undoRes.message}`,
       steps: [{ label: 'Revert last sandbox commit', status: undoRes.ok ? 'done' : 'failed' }],
-    };
-  }
-
-  // 2. Explain / Q&A (supports any question + surrounding code + chat history)
-  const isQuestion =
-    (mode === 'chat' && !lower.startsWith('fix ') && !lower.includes('fix all')) ||
-    lower.includes('explain') ||
-    lower.includes('why') ||
-    lower.includes('how') ||
-    lower.includes('what') ||
-    lower.includes('review') ||
-    lower.includes('suggest') ||
-    prompt.trim().endsWith('?');
-
-  if (isQuestion) {
-    const active = session.findings.filter((f) => !f.fixed);
-    const target = selectedFindingId ? active.find((f) => f.id === selectedFindingId) : undefined;
-    let codeWindow = '';
-    if (target) {
-      try {
-        const lines = fs.readFileSync(path.join(session.sandboxPath, target.file), 'utf8').split('\n');
-        const sIdx = Math.max(0, target.line - 12);
-        const eIdx = Math.min(lines.length, target.line + 12);
-        codeWindow = lines.slice(sIdx, eIdx).map((l, i) => `${sIdx + i + 1}: ${l}`).join('\n');
-      } catch {
-        codeWindow = target.snippet;
-      }
-    }
-    const repoContext = target
-      ? `Repo: ${session.repoName}\nSelected finding: ${target.title} (${target.severity}) in ${target.file}:${target.line}\nCode:\n${codeWindow}`
-      : `Repo: ${session.repoName}\nTop findings:\n${active
-          .slice(0, 8)
-          .map((f) => `- ${f.title} (${f.severity}) at ${f.file}:${f.line}: ${f.plainExplanation}`)
-          .join('\n')}`;
-
-    try {
-      const aiText = await askGemini(prompt, repoContext, history);
-      if (aiText) {
-        return {
-          id: uuid(),
-          role: 'assistant',
-          timestamp: new Date().toISOString(),
-          content: aiText,
-          steps: [{ label: `Analyzed ${session.repoName} with Gemini`, status: 'done' }],
-        };
-      }
-    } catch (err) {
-      console.error('Gemini repo Q&A fallback:', err);
-    }
-
-    const summary = active
-      .slice(0, 6)
-      .map((f, i) => `${i + 1}. **${f.title}** (\`${f.file}:${f.line}\` · ${f.severity.toUpperCase()}) — ${f.plainExplanation}`)
-      .join('\n');
-
-    return {
-      id: uuid(),
-      role: 'assistant',
-      timestamp: new Date().toISOString(),
-      content: target
-        ? `### ${target.title}\n- **Location:** \`${target.file}:${target.line}\`\n- **Why it matters:** ${target.plainExplanation}`
-        : active.length
-        ? `Here is a breakdown of the top active findings in **${session.repoName}**:\n\n${summary}`
-        : 'All detected findings in this repository have been resolved!',
-      steps: [{ label: `Analyzed ${active.length} active SARIF findings`, status: 'done' }],
     };
   }
 
@@ -494,6 +471,69 @@ export async function handleAgentPrompt(
     };
   }
 
+  // 4. Smart Gemini Agent Turn (reads repo files, answers naturally, or creates exact multi-line patch)
+  const repoContext = buildRepoContext(session, prompt, selectedFindingId);
+  const aiTurn = await runGeminiAgentTurn({
+    prompt,
+    context: repoContext,
+    history,
+    mode,
+  }).catch(() => null);
+
+  if (aiTurn) {
+    if (aiTurn.action === 'off_topic') {
+      return {
+        id: uuid(),
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        content: aiTurn.reply || 'I can only help with code, security findings, architecture, and GitHub workflows for this repository.',
+      };
+    }
+
+    if (aiTurn.action === 'patch' && aiTurn.patch?.file && aiTurn.patch?.before && aiTurn.patch?.after) {
+      const absFile = path.join(session.sandboxPath, aiTurn.patch.file);
+      const existsAndMatches =
+        fs.existsSync(absFile) &&
+        fs.readFileSync(absFile, 'utf8').includes(aiTurn.patch.before);
+
+      if (existsAndMatches && aiTurn.patch.before !== aiTurn.patch.after) {
+        const unified = buildUnifiedDiff(aiTurn.patch.file, aiTurn.patch.before, aiTurn.patch.after);
+        return {
+          id: uuid(),
+          role: 'assistant',
+          timestamp: new Date().toISOString(),
+          content: `${aiTurn.reply}\n\n**Fix Plan:** ${aiTurn.patch.explanation}`,
+          steps: [
+            { label: `Read ${aiTurn.patch.file} & repo context`, status: 'done' },
+            { label: 'Generated verified patch with Gemini', status: 'done' },
+            { label: 'Awaiting human approval gate', status: 'done' },
+          ],
+          requiresApproval: true,
+          diff: {
+            file: aiTurn.patch.file,
+            findingId: selectedFindingId,
+            before: aiTurn.patch.before,
+            after: aiTurn.patch.after,
+            unified,
+            applied: false,
+            verified: false,
+          },
+        };
+      }
+    }
+
+    if (aiTurn.reply) {
+      return {
+        id: uuid(),
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        content: aiTurn.reply,
+        steps: [{ label: `Analyzed ${session.repoName} with Gemini`, status: 'done' }],
+      };
+    }
+  }
+
+  // Fallback: rule-based finding patch if Gemini is unavailable
   // 4. Fix specific finding (XSS, SQLi, or selectedFindingId)
   const active = session.findings.filter((f) => !f.fixed);
   let target: Finding | undefined;

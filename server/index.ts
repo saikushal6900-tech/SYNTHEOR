@@ -242,7 +242,8 @@ app.post('/api/agent/chat', async (req, res) => {
     'explain', 'review', 'scan', 'audit', 'help', 'hi', 'hello',
   ];
 
-  const isCode = (Array.isArray(history) && history.length > 0) || codeKeywords.some((kw) => lower.includes(kw)) || text.includes('`') || text.includes('{');
+  const offTopic = /\b(weather|recipe|horoscope|cricket|football|joke|song lyrics|movie review)\b/i.test(lower);
+  const isCode = !offTopic && (text.length > 0);
 
   if (!isCode) {
     return res.json({
