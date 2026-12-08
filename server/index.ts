@@ -1,5 +1,7 @@
 import 'dotenv/config';
 import { askGemini, testAi } from './gemini.js';
+import { runAutonomousAgentLoop } from './agentLoop.js';
+import { streamChatTokens, SYSTEM_PROMPTS } from './llmRouter.js';
 import {
   saveSessionToDb,
   loadSessionsFromDb,
@@ -299,6 +301,26 @@ app.get('/api/sessions/:id/file', async (req, res) => {
   res.json({ path: relPath, content: fs.readFileSync(resolved, 'utf8') });
 });
 
+app.post('/api/agent/stream', async (req, res) => {
+  const { prompt } = req.body as { prompt?: string };
+  if (!prompt?.trim()) return res.status(400).json({ error: 'Prompt required' });
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  try {
+    await streamChatTokens({
+      system: SYSTEM_PROMPTS.chat,
+      prompt: prompt.trim(),
+      onToken: (token) => res.write(`data: ${JSON.stringify({ token })}\n\n`),
+    });
+    res.write('data: {"done":true}\n\n');
+  } catch (err) {
+    res.write(`data: ${JSON.stringify({ error: err instanceof Error ? err.message : 'Stream failed' })}\n\n`);
+  } finally {
+    res.end();
+  }
+});
+
 app.post('/api/agent/chat', async (req, res) => {
   if (!rateLimit(`ai:${req.ip}`, 15)) {
     return res.status(429).json({ error: 'Rate limit reached (15 requests/minute).' });
@@ -331,6 +353,19 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
     history?: { role: string; content: string }[];
     mode?: 'chat' | 'fix';
   };
+  if (prompt.trim() === '/test') {
+    const { executeReadOnlyTool } = await import('./agentTools.js');
+    const out = executeReadOnlyTool(session, 'run_checks', {});
+    return res.json({ reply: { id: uuid(), role: 'assistant', timestamp: new Date().toISOString(), content: out }, session });
+  }
+  if (mode !== 'chat' && !prompt.toLowerCase().includes('undo') && !prompt.toLowerCase().includes('fix all') && !prompt.toLowerCase().includes('push')) {
+    try {
+      const loopReply = await runAutonomousAgentLoop({
+        session, prompt, history: Array.isArray(history) ? history : [], selectedFindingId,
+      });
+      return res.json({ reply: loopReply, session });
+    } catch {}
+  }
   const reply = await handleAgentPrompt(
     session,
     prompt,
