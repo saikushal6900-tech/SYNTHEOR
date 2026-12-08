@@ -7,6 +7,22 @@ import { createBranchCommitAndPr } from './githubApi.js';
 
 export const WRITE_TOOLS = new Set(['edit_file', 'create_file', 'delete_file', 'open_pr']);
 
+function findFlexibleMatch(fileContent: string, snippet: string): string | null {
+  if (!snippet) return null;
+  if (fileContent.includes(snippet)) return snippet;
+  const trimmed = snippet.trim();
+  if (trimmed && fileContent.includes(trimmed)) return trimmed;
+  const fileLines = fileContent.split('\n');
+  const snipLines = trimmed.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (snipLines.length === 0) return null;
+  for (let i = 0; i <= fileLines.length - snipLines.length; i++) {
+    if (snipLines.every((sl, j) => fileLines[i + j].trim() === sl)) {
+      return fileLines.slice(i, i + snipLines.length).join('\n');
+    }
+  }
+  return null;
+}
+
 function resolveSafe(sandboxPath: string, relPath: string): string {
   const root = path.resolve(sandboxPath);
   const abs = path.resolve(root, relPath);
@@ -84,12 +100,11 @@ export async function previewOrApplyWriteTool(
     const abs = resolveSafe(session.sandboxPath, rel);
     if (!fs.existsSync(abs)) return { ok: false, message: `File not found: ${rel}` };
     const content = fs.readFileSync(abs, 'utf8');
-    const firstIdx = content.indexOf(oldSnip);
-    if (firstIdx === -1) return { ok: false, message: `old_snippet not found in ${rel}` };
-    if (content.indexOf(oldSnip, firstIdx + 1) !== -1) return { ok: false, message: `old_snippet is not unique in ${rel}` };
-    if (!approved) return { ok: true, needsApproval: true, file: rel, before: oldSnip, after: newSnip, message: `Approval required to edit ${rel}` };
-    fs.writeFileSync(abs, content.replace(oldSnip, newSnip), 'utf8');
-    return { ok: true, file: rel, before: oldSnip, after: newSnip, message: `Edited ${rel} in sandbox.` };
+    const matched = findFlexibleMatch(content, oldSnip);
+    if (!matched) return { ok: false, message: `old_snippet not found in ${rel}` };
+    if (!approved) return { ok: true, needsApproval: true, file: rel, before: matched, after: newSnip, message: `Approval required to edit ${rel}` };
+    fs.writeFileSync(abs, content.replace(matched, newSnip), 'utf8');
+    return { ok: true, file: rel, before: matched, after: newSnip, message: `Edited ${rel} in sandbox.` };
   }
   if (name === 'open_pr') {
     if (!approved) return { ok: true, needsApproval: true, message: 'Approval required to push branch and open Pull Request.' };

@@ -366,7 +366,7 @@ app.post('/api/sessions/:id/agent/chat', async (req, res) => {
         session, prompt, history: Array.isArray(history) ? history : [], selectedFindingId, preferredProvider,
       });
       return res.json({ reply: loopReply, session });
-    } catch {}
+    } catch (e) { console.error('Agent loop fallback:', e); }
   }
   const reply = await handleAgentPrompt(
     session,

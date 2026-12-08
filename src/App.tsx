@@ -256,6 +256,7 @@ useEffect(() => {
       const [res] = await Promise.all([
         fetch('/api/scan', {
           method: 'POST',
+          credentials: 'include',
           headers: {
   'Content-Type': 'application/json',
   'x-client-id': getClientId(),
