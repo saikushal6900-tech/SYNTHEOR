@@ -34,7 +34,7 @@ export const ReviewPage: React.FC<ReviewPageProps> = ({ isScanning, scanError, g
         if (Array.isArray(list)) setMyRepos(list);
       })
       .catch(() => {});
-  }, [githubToken]);
+  }, []);
 
   const filteredRepos = myRepos.filter((r) =>
     r.full_name.toLowerCase().includes(repoFilter.toLowerCase())

@@ -37,6 +37,7 @@ export function App() {
   agentChatsRef.current = agentChats;
   activeAgentChatIdRef.current = activeAgentChatId;
   const [modal, setModal] = useState<'help' | 'info' | 'settings' | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const SETTINGS_KEY = 'syntheor-settings';
 const [settings, setSettings] = useState<AppSettings>(() => {
   try {
@@ -92,7 +93,25 @@ useEffect(() => {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.authenticated) {
+          setIsAuthenticated(true);
+          setSettings((prev) => ({
+            ...prev,
+            userName: d.login || prev.userName,
+            avatarUrl: d.avatarUrl || prev.avatarUrl,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const handleLogout = () => {
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    setIsAuthenticated(false);
   localStorage.removeItem(SETTINGS_KEY);
   setSettings((prev) => ({ ...prev, githubToken: '', userName: 'Developer' }));
   setActiveSessionId(null);
@@ -323,7 +342,7 @@ useEffect(() => {
       setActiveAgentChatId(null);
     }
   };
-if (!settings.githubToken) {
+if (!isAuthenticated && !settings.githubToken) {
   return (
     <div className="flex min-h-screen w-screen items-center justify-center bg-[#09090b] p-6 text-zinc-100">
       <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-[#111114] p-8 text-center shadow-2xl space-y-5">
