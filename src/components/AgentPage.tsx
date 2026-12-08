@@ -178,6 +178,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
         const res = await fetch(`/api/sessions/${session.id}/agent/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           body: JSON.stringify({
             prompt: trimmed,
             selectedFindingId: overrideFindingId ?? selectedFindingId,
@@ -235,6 +236,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
       const res = await fetch(`/api/sessions/${session.id}/agent/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           file: diff.file,
           before: diff.before,
@@ -293,6 +295,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
       const res = await fetch(`/api/sessions/${session.id}/agent/push-pr`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({
           githubToken,
           branchName: session.branch || 'main',
@@ -313,7 +316,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
           id: `pr-${Date.now()}`,
           role: 'assistant',
           timestamp: new Date().toISOString(),
-          content: data.message || `🚀 Branch \`${data.branch}\` prepared.`,
+          content: res.ok ? (data.message || `✅ Opened PR on \`${data.branch}\``) : `⚠️ ${data.error || 'Could not push PR'}`,
         },
       ]);
     } finally {
@@ -650,7 +653,7 @@ export const AgentPage: React.FC<AgentPageProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-500 transition cursor-pointer"
                         >
                           <GitPullRequest className="h-3.5 w-3.5" />
-                          Commit &amp; Push to {session?.branch || 'main'}
+                          Create Fix Branch &amp; Open PR
                         </button>
                       )}
                     </div>
