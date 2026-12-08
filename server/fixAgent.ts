@@ -344,12 +344,14 @@ function buildRepoContext(session: ScanSession, prompt: string, selectedFindingI
   // Pick up to 3 relevant files to read in full/truncated form
   const filesToRead = new Set<string>();
   if (target?.file) filesToRead.add(target.file);
+  const topicHints = lower.split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
   for (const rel of session.fileTree) {
-    const base = path.basename(rel).toLowerCase();
-    if (lower.includes(rel.toLowerCase()) || lower.includes(base)) {
+    const relLow = rel.toLowerCase();
+    const base = path.basename(relLow, path.extname(relLow));
+    if (lower.includes(relLow) || lower.includes(path.basename(relLow)) || topicHints.some((h) => base.includes(h))) {
       filesToRead.add(rel);
     }
-    if (filesToRead.size >= 3) break;
+    if (filesToRead.size >= 4) break;
   }
   if (filesToRead.size === 0 && active[0]?.file) filesToRead.add(active[0].file);
   if (filesToRead.size < 2 && session.fileTree.includes('package.json')) filesToRead.add('package.json');
@@ -358,7 +360,7 @@ function buildRepoContext(session: ScanSession, prompt: string, selectedFindingI
     .map((rel) => {
       try {
         const content = fs.readFileSync(path.join(session.sandboxPath, rel), 'utf8');
-        const lines = content.split('\n').slice(0, 140).join('\n');
+        const lines = content.split('\n').slice(0, 200).join('\n');
         return `--- FILE: ${rel} ---\n${lines}`;
       } catch {
         return '';

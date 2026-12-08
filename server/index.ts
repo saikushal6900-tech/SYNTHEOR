@@ -429,7 +429,14 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
   };
 
   const branchName = (customBranch && customBranch.trim()) || session.branch || 'main';
-  const msg = (commitMessage && commitMessage.trim()) || 'fix: apply verified security & code fixes via SYNTEHOR';
+  let msg = (commitMessage && commitMessage.trim()) || '';
+  if (!msg) {
+    const recentFixes = session.auditLog.slice(0, 5).map((a) => a.detail).join("; ");
+    const aiMsg = await askGemini(
+      "Write a single concise conventional commit message (max 70 chars, no quotes, no markdown) summarizing these changes: " + (recentFixes || "security and code fixes")
+    ).catch(() => null);
+    msg = (aiMsg || 'fix: apply verified security & code fixes via SYNTEHOR').split("\n")[0].replace(/["`]/g, '').slice(0, 72);
+  }
 
   try {
     ensureGitIdentity(session.sandboxPath);
