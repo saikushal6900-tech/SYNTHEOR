@@ -473,12 +473,12 @@ app.post('/api/sessions/:id/agent/push-pr', async (req, res) => {
   if (token && session.sourceMode === 'github') {
     try {
       const authedRemote = `https://x-access-token:${token}@github.com/${session.repoName}.git`;
-      execSync(`git push -u "${authedRemote}" "${branchName}" --force-with-lease`, {
+      execSync(`git push -u "${authedRemote}" "HEAD:${branchName}"`, {
         cwd: session.sandboxPath,
         stdio: 'pipe',
       });
       pushed = true;
-      pushNote = `Branch pushed directly to ${branchName} on GitHub.`;
+      pushNote = `✅ Pushed changes to \`${branchName}\` on GitHub: https://github.com/${session.repoName}/tree/${branchName}`;
     } catch (err) {
       const raw = err instanceof Error ? err.message : 'Git push failed';
       const safeMsg = token ? raw.split(token).join('***') : raw;

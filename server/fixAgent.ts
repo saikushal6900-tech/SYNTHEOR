@@ -360,8 +360,11 @@ function buildRepoContext(session: ScanSession, prompt: string, selectedFindingI
     .map((rel) => {
       try {
         const content = fs.readFileSync(path.join(session.sandboxPath, rel), 'utf8');
-        const lines = content.split('\n').slice(0, 200).join('\n');
-        return `--- FILE: ${rel} ---\n${lines}`;
+        const allLines = content.split('\n');
+        const center = target?.file === rel ? Math.max(0, target.line - 1) : 0;
+        const start = target?.file === rel ? Math.max(0, center - 80) : 0;
+        const end = target?.file === rel ? Math.min(allLines.length, center + 80) : 200;
+        return `--- FILE: ${rel} (lines ${start + 1}-${end}) ---\n${allLines.slice(start, end).join('\n')}`;
       } catch {
         return '';
       }
@@ -536,7 +539,8 @@ export async function handleAgentPrompt(
       }
     }
 
-    if (aiTurn.reply) {
+    const wantsPatch = mode === 'fix' && (Boolean(selectedFindingId) || lower.startsWith('fix'));
+    if (aiTurn.reply && !wantsPatch) {
       return {
         id: uuid(),
         role: 'assistant',
